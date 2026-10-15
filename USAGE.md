@@ -19,7 +19,7 @@ The server enables an agent to:
 
 ## 1. Requirements
 
-- .NET 8 SDK, or a published server executable.
+- .NET 10 SDK, or a published server executable.
 - SAP NetWeaver RFC SDK 7.50 installed locally.
 - Network connectivity to the SAP system.
 - An SAP user authorized for the required RFCs and tables.

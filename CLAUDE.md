@@ -20,15 +20,16 @@ Build, test, and packaging are PowerShell-friendly (Windows-only — the VSIX ta
 # Restore + build entire solution (VSIX is produced under src/SapAbapProject.Extension/bin/Debug/)
 dotnet build SapAbapProject.slnx
 
-# Build only the cross-platform pieces (Core, RfcExtractor, Tests run on net8.0)
+# Build only the cross-platform pieces (Core, RfcExtractor, Tests run on net10.0)
 dotnet build src/SapAbapProject.Core/SapAbapProject.Core.csproj
 dotnet build src/SapAbapProject.RfcExtractor/SapAbapProject.RfcExtractor.csproj
 
-# Run all integration tests (REQUIRES live SAP + RFC SDK — see Test setup below)
-dotnet test tests/SapAbapProject.RfcExtractor.Tests/SapAbapProject.RfcExtractor.Tests.csproj
+# Run all integration tests (REQUIRES live SAP + RFC SDK — see Test setup below).
+# xUnit v3 on Microsoft.Testing.Platform (opted in via global.json), so use --project.
+dotnet test --project tests/SapAbapProject.RfcExtractor.Tests
 
 # Run a single test
-dotnet test tests/SapAbapProject.RfcExtractor.Tests --filter "FullyQualifiedName~TestConnection_ShouldSucceed"
+dotnet test --project tests/SapAbapProject.RfcExtractor.Tests --filter-method "*TestConnection_ShouldSucceed"
 
 # Build VSIX (requires `devenv` or MSBuild from VS install on PATH)
 msbuild src/SapAbapProject.Extension/SapAbapProject.Extension.csproj /t:Rebuild /p:Configuration=Debug
@@ -40,15 +41,15 @@ msbuild src/SapAbapProject.Extension/SapAbapProject.Extension.csproj /t:Rebuild 
 dotnet run --project src/SapAbapProject.McpServer
 ```
 
-`TreatWarningsAsErrors=true` is set globally in `Directory.Build.props` — warnings will break the build.
+`global.json` pins the .NET 10 SDK (`rollForward: latestFeature`). `TreatWarningsAsErrors=true` is set globally in `Directory.Build.props` — warnings will break the build.
 
 ## Architecture
 
 Four projects + one test project, wired via central package management (`Directory.Packages.props`):
 
-- **`SapAbapProject.Core`** (`net472;net8.0`) — Pure DTOs, enums, and interfaces. No dependencies. Defines `AbapObject` (with optional structured `Metadata` of type `AbapObjectMetadata`), per-type metadata records (`FunctionModuleMetadata`, `TableMetadata`, `StructureMetadata`, `DataElementMetadata`, `DomainMetadata`, `TableTypeMetadata`), `AbapObjectSummary`, `TableReadResult`, plus `ImportOptions`, `ImportProgress`, `SapConnectionSettings`, and the `IAbapExtractor` / `IObjectExtractor` / `IScriptWriter` contracts. Multi-targets so the same model types work in both the VSIX (`net472`) and modern host code/tests (`net8.0`). No JSON polymorphism attributes here — the metadata records are plain so Core stays serialization-agnostic.
+- **`SapAbapProject.Core`** (`net472;net10.0`) — Pure DTOs, enums, and interfaces. No dependencies. Defines `AbapObject` (with optional structured `Metadata` of type `AbapObjectMetadata`), per-type metadata records (`FunctionModuleMetadata`, `TableMetadata`, `StructureMetadata`, `DataElementMetadata`, `DomainMetadata`, `TableTypeMetadata`), `AbapObjectSummary`, `TableReadResult`, plus `ImportOptions`, `ImportProgress`, `SapConnectionSettings`, and the `IAbapExtractor` / `IObjectExtractor` / `IScriptWriter` contracts. Multi-targets so the same model types work in both the VSIX (`net472`) and modern host code/tests (`net10.0`). No JSON polymorphism attributes here — the metadata records are plain so Core stays serialization-agnostic.
 
-- **`SapAbapProject.RfcExtractor`** (`net472;net8.0`) — All SAP RFC logic. Depends on `SapNwRfc` (managed wrapper around the native `sapnwrfc.dll`). Key components:
+- **`SapAbapProject.RfcExtractor`** (`net472;net10.0`) — All SAP RFC logic. Depends on `SapNwRfc` (managed wrapper around the native `sapnwrfc.dll`). Key components:
   - `AbapObjectExtractor` — Top-level `IAbapExtractor` implementation; lazily opens a single `SapConnection`, dispatches to per-type extractors. Serializes ALL operations through a `SemaphoreSlim(1,1)` so the single SAP connection is never accessed concurrently. Exposes single-object lookups, TADIR discovery, ABAP source reads, live RFC metadata, generic RFC execution, and a paginated `ReadTableAsync` escape hatch.
   - `RfcRuntimeInvoker` — Builds runtime CLR input types from SAP RFC metadata so arbitrary JSON can be mapped to scalar, structure, and TABLE parameters without compile-time DTOs. It converts dynamic RFC output back to JSON-safe dictionaries and bounds output table rows.
   - `Extractors/BaseExtractor` — Shared `RFC_READ_TABLE` plumbing (also `ReadTableWithMetadata` which returns the field schema alongside rows — used by the MCP `sap_read_table` tool). Crucially, the SAP `RFC_READ_TABLE` `OPTIONS` parameter has a 72-character-per-row limit; `SplitWhereClause` chunks WHERE clauses to fit. Field values come back pipe-delimited (`|`) in `Wa` and must be split using the `Fields` metadata.
@@ -67,18 +68,18 @@ Four projects + one test project, wired via central package management (`Directo
   - `Commands/` — `ImportFromSapCommand` and `ConnectSapCommand`, wired through `SapAbapPackage.vsct`.
   - `Services/ConnectionStore` — Persists recent connection profiles to `%AppData%\SapAbapProject\connections.xml`.
 
-- **`SapAbapProject.McpServer`** (`net8.0`, console app, output: `sap-mcp.exe`) — MCP server over stdio transport. Built on the official `ModelContextProtocol` SDK (decorator-based: `[McpServerToolType]` + `[McpServerTool]`) and `Microsoft.Extensions.Hosting`. Three layers:
+- **`SapAbapProject.McpServer`** (`net10.0`, console app, output: `sap-mcp.exe`) — MCP server over stdio transport. Built on the official `ModelContextProtocol` SDK (decorator-based: `[McpServerToolType]` + `[McpServerTool]`) and `Microsoft.Extensions.Hosting`. Three layers:
   - `Program.cs` — Loads native RFC SDK via `SapRfcSdkManager.EnsureSdkLoaded(SAP_RFC_SDK_PATH)` BEFORE wiring DI (fails fast with a stderr message if missing). Registers `IAbapExtractor` as a singleton (single connection per process — required because MCP tools may run interleaved). Calls `AddMcpServer().WithStdioServerTransport().WithToolsFromAssembly()` to auto-register all `[McpServerToolType]` classes.
   - `SapMcpConfiguration` — Builds `SapConnectionSettings` from `SAP_*` env vars (host, user, password mandatory; the rest have sane defaults). The agent never sees credentials. `SAP_DESCRIPTION_LANGUAGES` (CSV, e.g. `ES,EN`) overrides the description-language cascade; if absent the cascade is derived from `SAP_LANGUAGE` with `E` as the final fallback.
   - `SapTools` — All MCP tools live here. Tools use explicit stable names and MCP 2.1 annotations (`ReadOnly`, `Destructive`, `Idempotent`, `OpenWorld`, structured content). `sap_read_table` exposes unrestricted reads permitted by the SAP user; `sap_execute_rfc` may mutate SAP and is deliberately marked destructive.
   - `nlog.config` — NLog wired via `Microsoft.Extensions.Logging`. Two targets: rolling file at `${SAP_MCP_LOG_DIR}` (default `%APPDATA%\SapAbapProject\logs\sap-mcp.log`) and stderr. **Stdout is never written to by anything other than the MCP framework** — this is a hard rule of the stdio transport (stdout carries the JSON-RPC frames).
 
-- **`SapAbapProject.RfcExtractor.Tests`** (`net8.0`) — xUnit integration tests. Uses `SapTestFixture` (xUnit `ICollectionFixture`, collection name `"SAP"`) which loads `testsettings.json` + `testsettings.local.json` (gitignored, holds real credentials) + `SAP_*` environment variables, then loads the RFC SDK once for the whole collection.
+- **`SapAbapProject.RfcExtractor.Tests`** (`net10.0`) — xUnit v3 integration tests. Uses `SapTestFixture` (xUnit `ICollectionFixture`, collection name `"SAP"`) which loads `testsettings.json` + `testsettings.local.json` (gitignored, holds real credentials) + `SAP_*` environment variables, then loads the RFC SDK once for the whole collection.
 
 ### Cross-cutting design notes
 
 - The dependency direction is one-way: `Core` ← `RfcExtractor` ← (`Extension` | `McpServer`). Core has no `SapNwRfc` reference; all RFC types live in `RfcExtractor` and are hidden behind the `IAbapExtractor` interface. `Extension` and `McpServer` do not depend on each other.
-- The Core/RfcExtractor projects multi-target `net472;net8.0` so they can be consumed by both the VSIX (which is locked to `net472` because Visual Studio still loads extensions in the .NET Framework process) and the test project (which uses `net8.0` for modern tooling). `PolySharp` is referenced privately to provide `required`/`init`/etc. on `net472`.
+- The Core/RfcExtractor projects multi-target `net472;net10.0` so they can be consumed by both the VSIX (which is locked to `net472` because Visual Studio still loads extensions in the .NET Framework process) and the test project (which uses `net10.0` for modern tooling). `PolySharp` is referenced privately to provide `required`/`init`/etc. on `net472`.
 - `SapNwRfc` is a P/Invoke wrapper. The native `sapnwrfc.dll` is **not** redistributed with this repo or the VSIX — users must install the SAP NetWeaver RFC SDK separately and configure its path via `SdkPathDialog` on first run.
 - `BuildSystem/SapAbapProject.props` and `.targets` ship as content inside the VSIX. When a generated `.sapproj` imports them, the relative path resolves into the deployed VSIX install directory — keep that pathing in mind when editing template files.
 

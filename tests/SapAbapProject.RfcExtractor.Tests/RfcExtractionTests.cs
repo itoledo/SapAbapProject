@@ -1,6 +1,5 @@
 using SapAbapProject.Core.Models;
 using System.Text.Json;
-using Xunit.Abstractions;
 
 namespace SapAbapProject.RfcExtractor.Tests;
 
@@ -24,7 +23,7 @@ public class RfcExtractionTests
     public async Task TestConnection_ShouldSucceed()
     {
         using var extractor = _fixture.CreateExtractor();
-        await extractor.TestConnectionAsync();
+        await extractor.TestConnectionAsync(TestContext.Current.CancellationToken);
         _output.WriteLine("RFC_PING succeeded.");
     }
 
@@ -34,7 +33,7 @@ public class RfcExtractionTests
         const string functionName = "ZSW_APP_OC_CONDICIONES_PRECIO";
 
         using var extractor = _fixture.CreateExtractor();
-        var definition = await extractor.GetRfcFunctionDefinitionAsync(functionName);
+        var definition = await extractor.GetRfcFunctionDefinitionAsync(functionName, TestContext.Current.CancellationToken);
 
         _output.WriteLine(JsonSerializer.Serialize(
             definition,
@@ -57,7 +56,8 @@ public class RfcExtractionTests
         var result = await extractor.ExecuteRfcAsync(
             functionName,
             parameters,
-            maxTableRows: 500);
+            maxTableRows: 500,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         _output.WriteLine(JsonSerializer.Serialize(
             result,
@@ -74,7 +74,7 @@ public class RfcExtractionTests
         if (string.IsNullOrEmpty(pattern)) pattern = "Z*";
 
         using var extractor = _fixture.CreateExtractor();
-        var packages = await extractor.GetPackagesAsync(pattern);
+        var packages = await extractor.GetPackagesAsync(pattern, TestContext.Current.CancellationToken);
 
         _output.WriteLine($"Found {packages.Count} packages matching '{pattern}':");
         foreach (var p in packages.Take(20))
@@ -89,7 +89,7 @@ public class RfcExtractionTests
         var package = _fixture.DefaultImportOptions.Packages.FirstOrDefault();
 
         using var extractor = _fixture.CreateExtractor();
-        var groups = await extractor.GetFunctionGroupsAsync(package);
+        var groups = await extractor.GetFunctionGroupsAsync(package, TestContext.Current.CancellationToken);
 
         _output.WriteLine($"Found {groups.Count} function groups in '{package}':");
         foreach (var g in groups.Take(20))
@@ -110,7 +110,7 @@ public class RfcExtractionTests
 
         using var extractor = _fixture.CreateExtractor();
         var progress = new TestProgress(_output);
-        var objects = await extractor.ExtractObjectsAsync(options, progress);
+        var objects = await extractor.ExtractObjectsAsync(options, progress, TestContext.Current.CancellationToken);
 
         _output.WriteLine($"\nExtracted {objects.Count} function modules.");
 
@@ -156,7 +156,7 @@ public class RfcExtractionTests
 
         using var extractor = _fixture.CreateExtractor();
         var progress = new TestProgress(_output);
-        var objects = await extractor.ExtractObjectsAsync(options, progress);
+        var objects = await extractor.ExtractObjectsAsync(options, progress, TestContext.Current.CancellationToken);
 
         _output.WriteLine($"\nExtracted {objects.Count} data elements.");
         foreach (var obj in objects.Take(5))
@@ -179,7 +179,7 @@ public class RfcExtractionTests
 
         using var extractor = _fixture.CreateExtractor();
         var progress = new TestProgress(_output);
-        var objects = await extractor.ExtractObjectsAsync(options, progress);
+        var objects = await extractor.ExtractObjectsAsync(options, progress, TestContext.Current.CancellationToken);
 
         _output.WriteLine($"\nExtracted {objects.Count} domains.");
         foreach (var obj in objects.Take(5))
@@ -202,7 +202,7 @@ public class RfcExtractionTests
 
         using var extractor = _fixture.CreateExtractor();
         var progress = new TestProgress(_output);
-        var objects = await extractor.ExtractObjectsAsync(options, progress);
+        var objects = await extractor.ExtractObjectsAsync(options, progress, TestContext.Current.CancellationToken);
 
         _output.WriteLine($"\nExtracted {objects.Count} transparent tables.");
         foreach (var obj in objects.Take(5))
@@ -225,7 +225,7 @@ public class RfcExtractionTests
 
         using var extractor = _fixture.CreateExtractor();
         var progress = new TestProgress(_output);
-        var objects = await extractor.ExtractObjectsAsync(options, progress);
+        var objects = await extractor.ExtractObjectsAsync(options, progress, TestContext.Current.CancellationToken);
 
         _output.WriteLine($"\nExtracted {objects.Count} structures.");
         foreach (var obj in objects.Take(5))
@@ -248,7 +248,7 @@ public class RfcExtractionTests
 
         using var extractor = _fixture.CreateExtractor();
         var progress = new TestProgress(_output);
-        var objects = await extractor.ExtractObjectsAsync(options, progress);
+        var objects = await extractor.ExtractObjectsAsync(options, progress, TestContext.Current.CancellationToken);
 
         _output.WriteLine($"\nExtracted {objects.Count} table types.");
         foreach (var obj in objects.Take(5))
@@ -274,7 +274,7 @@ public class RfcExtractionTests
 
         using var extractor = _fixture.CreateExtractor();
         var progress = new TestProgress(_output);
-        var objects = await extractor.ExtractObjectsAsync(options, progress);
+        var objects = await extractor.ExtractObjectsAsync(options, progress, TestContext.Current.CancellationToken);
 
         _output.WriteLine($"\n=== Total extracted: {objects.Count} objects ===");
         var grouped = objects.GroupBy(o => o.ObjectType);
@@ -300,12 +300,12 @@ public class RfcExtractionTests
         {
             using var extractor = _fixture.CreateExtractor();
             var progress = new TestProgress(_output);
-            var objects = await extractor.ExtractObjectsAsync(options, progress);
+            var objects = await extractor.ExtractObjectsAsync(options, progress, TestContext.Current.CancellationToken);
 
             _output.WriteLine($"Extracted {objects.Count} objects. Writing to {outputDir}...");
 
             var writer = new ScriptFileWriter();
-            await writer.WriteAsync(outputDir, objects, options, progress);
+            await writer.WriteAsync(outputDir, objects, options, progress, TestContext.Current.CancellationToken);
 
             var files = Directory.GetFiles(outputDir, "*.abap", SearchOption.AllDirectories);
             _output.WriteLine($"Written {files.Length} .abap files:");
@@ -328,7 +328,7 @@ public class RfcExtractionTests
 
         using var extractor = _fixture.CreateExtractor();
         // Force connection by pinging
-        await extractor.TestConnectionAsync();
+        await extractor.TestConnectionAsync(TestContext.Current.CancellationToken);
 
         // Access connection via internal field
         var connField = typeof(AbapObjectExtractor).GetField("_connection",

@@ -31,6 +31,6 @@ holds the SAP RFC logic.
 ## Requirements
 
 - Visual Studio 2022+ (for the extension).
-- .NET 8 SDK (for the MCP server).
+- .NET 10 SDK (for the MCP server).
 - SAP NetWeaver RFC SDK installed locally — required for any RFC connection,
   not redistributed with this repo.

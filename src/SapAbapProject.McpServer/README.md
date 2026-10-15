@@ -72,7 +72,7 @@ their standard SAP RFCs using `sap_get_rfc_definition` and `sap_execute_rfc`.
 
 ## Prerequisites
 
-1. **.NET 8 SDK** on the machine that runs the MCP server.
+1. **.NET 10 SDK** on the machine that runs the MCP server.
 2. **SAP NetWeaver RFC SDK** installed locally (binary download from SAP — not
    redistributable). Required DLLs: `sapnwrfc.dll`, `icudt50.dll`, `icuin50.dll`,
    `icuuc50.dll`, `libsapucum.dll`.
