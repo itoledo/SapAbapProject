@@ -31,6 +31,11 @@ if (!SapRfcSdkManager.EnsureSdkLoaded(sdkPath))
 }
 
 var connectionSettings = SapMcpConfiguration.BuildConnectionSettings();
+
+// One log file per SAP target: hosts often start several instances (e.g. DEV and QA)
+// whose lines would otherwise interleave or get lost in a shared file. See nlog.config.
+NLog.GlobalDiagnosticsContext.Set("SapTarget", SapMcpConfiguration.GetLogFileSuffix(connectionSettings));
+
 builder.Services.AddSingleton(connectionSettings);
 builder.Services.AddSingleton<IAbapExtractor>(sp => new AbapObjectExtractor(connectionSettings));
 
@@ -42,7 +47,12 @@ var toolJsonOptions = new JsonSerializerOptions(McpJsonUtilities.DefaultOptions)
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()
-    .WithToolsFromAssembly(serializerOptions: toolJsonOptions);
+    .WithToolsFromAssembly(serializerOptions: toolJsonOptions)
+    .WithResourcesFromAssembly()
+    .WithPromptsFromAssembly()
+    .WithRequestFilters(filters => filters
+        .AddCallToolFilter(SapRequestFilters.CallTool)
+        .AddReadResourceFilter(SapRequestFilters.ReadResource));
 
 var app = builder.Build();
 

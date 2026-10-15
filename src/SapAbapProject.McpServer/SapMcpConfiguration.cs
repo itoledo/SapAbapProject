@@ -27,6 +27,20 @@ internal static class SapMcpConfiguration
 
     public static string? GetSdkPath() => Environment.GetEnvironmentVariable(EnvSdkPath);
 
+    /// <summary>
+    /// File-name-safe identifier of the SAP target, e.g. <c>192.169.12.19-100</c>,
+    /// used to give each target its own log file.
+    /// </summary>
+    public static string GetLogFileSuffix(SapConnectionSettings settings)
+    {
+        var host = !string.IsNullOrEmpty(settings.MessageServerHost)
+            ? $"{settings.SystemId}-{settings.MessageServerHost}"
+            : settings.AppServerHost;
+        var raw = $"{host}-{settings.Client}";
+        var invalid = Path.GetInvalidFileNameChars();
+        return new string(raw.Select(character => invalid.Contains(character) || character == ' ' ? '_' : character).ToArray());
+    }
+
     public static SapConnectionSettings BuildConnectionSettings()
     {
         var host = Environment.GetEnvironmentVariable(EnvHost);

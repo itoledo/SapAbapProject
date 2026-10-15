@@ -41,6 +41,47 @@ can also fetch via these tools.
 
 Object-detail tools return both the rendered ABAP source (`source` field) and a
 structured `metadata` object — pick whichever the agent finds easier to reason about.
+When the object does not exist they return an error result naming the search tool
+to use instead of `null`.
+
+## Resources and prompts
+
+Clients that browse resources and prompts (for example Eclipse Copilot) get:
+
+| Resource | Content |
+|----------|---------|
+| `sap://guide` | Usage guide for agents: tool selection, `RFC_READ_TABLE` limits, WHERE syntax, rules for data-changing BAPIs. |
+| `sap://system` | Connected system, client, user, and languages (never credentials). |
+| `sap://table/{name}`, `sap://structure/{name}` | Rendered Dictionary definition. |
+| `sap://data-element/{name}`, `sap://domain/{name}` | Rendered Dictionary definition. |
+| `sap://function/{name}`, `sap://program/{name}` | ABAP source. |
+| `sap://rfc/{name}` | Live RFC interface as JSON. |
+
+| Prompt | Purpose |
+|--------|---------|
+| `sap_explore_table` | Inspect a table's fields and sample data to answer a question. |
+| `sap_explain_function_module` | Explain a function module's purpose, signature, and side effects. |
+| `sap_call_rfc_safely` | Plan an RFC/BAPI call, confirm data-changing calls, check `RETURN`. |
+| `sap_find_business_data` | Map the tables, RFCs, and custom objects behind a business topic. |
+
+## Errors, validation, and reconnection
+
+- **Actionable errors.** A request filter turns every failure into an `isError`
+  result whose text contains the RFC result code, the ABAP exception key (for
+  example `FIELD_NOT_VALID` or `DATA_BUFFER_EXCEEDED`, which `RFC_READ_TABLE`
+  raises without a message), the T100 message, and a hint about what to fix.
+- **`sap_read_table` pre-validation.** Fields and WHERE are checked against
+  `DDIF_FIELDINFO_GET` before calling SAP: unknown fields (with suggestions),
+  rows wider than 512 characters, STRING fields, and malformed WHERE clauses are
+  rejected locally, because on some releases a bad WHERE short-dumps and closes
+  the RFC session.
+- **Remote-enabled check.** `sap_get_rfc_definition` and `sap_execute_rfc`
+  check `TFDIR-FMODE` first; calling a non-RFC function would short-dump with
+  `CALL_FUNCTION_NOT_REMOTE`.
+- **Reconnection.** After a communication failure or short dump the connection
+  is discarded and re-created on the next call. Read-only calls that hit a
+  connection that went stale while idle are retried once; `sap_execute_rfc` is
+  never retried.
 
 ## Executing an RFC
 
@@ -110,7 +151,7 @@ dotnet run --project src/SapAbapProject.McpServer
 
 You won't see anything on stdout — that's normal: stdout is reserved for the MCP
 JSON-RPC frames. Diagnostics go to stderr and to the rolling log file under
-`%APPDATA%\SapAbapProject\logs\sap-mcp.log`.
+`%APPDATA%\SapAbapProject\logs\sap-mcp-<host>-<client>.log`.
 
 ## Wiring it into a host
 
@@ -169,8 +210,14 @@ NLog writes to:
 
 - **stderr** — visible to the MCP host; useful when debugging from the host's
   output panel.
-- **`%APPDATA%/SapAbapProject/logs/sap-mcp.log`** — rolling file (10 MB ×
-  5 archives). Override the directory with `SAP_MCP_LOG_DIR`.
+- **`%APPDATA%/SapAbapProject/logs/sap-mcp-<host>-<client>.log`** — rolling
+  file (10 MB × 5 archives), one per SAP target so that hosts running several
+  instances (for example DEV and QA) don't interleave or lose lines. Each line
+  carries the process id. Override the directory with `SAP_MCP_LOG_DIR`.
+
+Every tool call is logged with a call id, its arguments (truncated to 2000
+characters), its duration, and the error text the agent received.
+`sap_execute_rfc` calls are logged at Warning level.
 
 Stdout is **never** used for logs — the MCP protocol owns it.
 
@@ -181,5 +228,11 @@ Stdout is **never** used for logs — the MCP protocol owns it.
   five DLLs listed above.
 - **Connection times out** — check `SAP_HOST`, `SAP_SYSNR`, and any SAProuter
   string. The server logs the connection target at startup.
-- **`sap_get_*` returns null** — the object doesn't exist or isn't visible to
-  the configured SAP user.
+- **`sap_get_*` reports "was not found"** — the object doesn't exist, is
+  inactive, or isn't visible to the configured SAP user.
+- **`RFC_LOGON_FAILURE`** — wrong `SAP_USER` / `SAP_PASSWORD`. Fix the host
+  configuration instead of retrying; repeated failures can lock the SAP user.
+- **The host reports that the server closed the connection** — run the
+  configured command manually; a missing `sap-mcp.runtimeconfig.json` or a
+  stale path to the build output (for example `net8.0` instead of `net10.0`)
+  are common causes.

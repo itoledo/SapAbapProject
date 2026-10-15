@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
 using NSubstitute;
 using SapAbapProject.Core.Interfaces;
@@ -68,7 +67,7 @@ public sealed class SapToolsTests
                 capturedParameters = call.ArgAt<IReadOnlyDictionary<string, object?>>(1);
                 return expected;
             });
-        var tools = new SapTools(extractor, NullLogger<SapTools>.Instance);
+        var tools = new SapTools(extractor);
 
         using var document = JsonDocument.Parse(
             """

@@ -121,7 +121,7 @@ internal sealed class TableDefinitionExtractor : BaseExtractor
                         if (obj is not null)
                             results.Add(obj);
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (IsRecoverable(ex))
                     {
                         System.Diagnostics.Debug.WriteLine($"Error extracting {tadirObject} {tableName}: {ex.Message}");
                     }
