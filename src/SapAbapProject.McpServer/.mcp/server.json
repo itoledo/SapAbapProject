@@ -1,0 +1,86 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+  "name": "io.github.itoledo/SapAbapProject",
+  "description": "SAP ABAP over RFC: repository and Dictionary discovery, ABAP source, table reads, RFC metadata, and RFC/BAPI execution. Requires the SAP NetWeaver RFC SDK (not included) on Windows x64.",
+  "version": "1.1.0",
+  "packages": [
+    {
+      "registryType": "nuget",
+      "identifier": "SapAbapProject.McpServer",
+      "version": "1.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [],
+      "environmentVariables": [
+        {
+          "name": "SAP_RFC_SDK_PATH",
+          "description": "Directory of the SAP NetWeaver RFC SDK libraries (sapnwrfc.dll, icudt50.dll, icuin50.dll, icuuc50.dll, libsapucum.dll). Download the SDK from the SAP Support Portal; it cannot be redistributed.",
+          "isRequired": true,
+          "isSecret": false
+        },
+        {
+          "name": "SAP_HOST",
+          "description": "Application server host (direct logon). Use SAP_MSHOST, SAP_GROUP, and SAP_SYSID instead for load-balanced logon.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SAP_SYSNR",
+          "description": "System number.",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "00"
+        },
+        {
+          "name": "SAP_CLIENT",
+          "description": "SAP client (MANDT).",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "100"
+        },
+        {
+          "name": "SAP_USER",
+          "description": "SAP user. Use a least-privilege account in a non-production system.",
+          "isRequired": true,
+          "isSecret": false
+        },
+        {
+          "name": "SAP_PASSWORD",
+          "description": "Password of SAP_USER.",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "SAP_LANGUAGE",
+          "description": "Logon language (ISO two-letter or SAP one-letter code).",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "EN"
+        },
+        {
+          "name": "SAP_ROUTER",
+          "description": "Optional SAProuter string, e.g. /H/router.example.com/S/3299.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SAP_DESCRIPTION_LANGUAGES",
+          "description": "Optional comma-separated description language cascade, e.g. ES,EN.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SAP_MCP_LOG_DIR",
+          "description": "Optional log directory. Defaults to %APPDATA%\\SapAbapProject\\logs.",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ],
+  "repository": {
+    "url": "https://github.com/itoledo/SapAbapProject",
+    "source": "github"
+  }
+}

@@ -39,6 +39,10 @@ msbuild src/SapAbapProject.Extension/SapAbapProject.Extension.csproj /t:Rebuild 
 
 # Run the MCP server (stdio transport — host wires the env vars, see McpServer README)
 dotnet run --project src/SapAbapProject.McpServer
+
+# Pack the MCP server as a NuGet MCP server package / .NET tool (run with `dnx SapAbapProject.McpServer`)
+# Keep <Version> in the csproj and the versions in .mcp/server.json in sync.
+dotnet pack src/SapAbapProject.McpServer -c Release -o artifacts
 ```
 
 `global.json` pins the .NET 10 SDK (`rollForward: latestFeature`). `TreatWarningsAsErrors=true` is set globally in `Directory.Build.props` — warnings will break the build.
@@ -51,6 +55,7 @@ Four projects + one test project, wired via central package management (`Directo
 
 - **`SapAbapProject.RfcExtractor`** (`net472;net10.0`) — All SAP RFC logic. Depends on `SapNwRfc` (managed wrapper around the native `sapnwrfc.dll`). Key components:
   - `AbapObjectExtractor` — Top-level `IAbapExtractor` implementation; lazily opens a single `SapConnection`, dispatches to per-type extractors. Serializes ALL operations through a `SemaphoreSlim(1,1)` (via `RunAsync`) so the single SAP connection is never accessed concurrently. `RunAsync` also resets the connection and cached extractors when `SapErrorClassifier.IsConnectionLost` (communication failure, invalid handle, short dump), and retries read-only calls once on a stale connection; `ExecuteRfcAsync` is never retried. `ReadTableAsync` validates fields/WHERE with `RfcReadTableGuard` against a cached `DDIF_FIELDINFO_GET` catalog, and RFC metadata/execution check `TFDIR-FMODE = 'R'` first. Exposes single-object lookups, TADIR discovery, ABAP source reads, live RFC metadata, generic RFC execution, and a paginated `ReadTableAsync` escape hatch.
+  - `SapConnectionOpener` — Opens connections with extra NW RFC logon parameters that `SapConnectionParameters` lacks (currently `USE_REPOSITORY_ROUNDTRIP_OPTIMIZATION=1`, which makes metadata loads single-round-trip). It replays `SapConnection.Connect()` through reflection over SapNwRfc internals and falls back to the public `Connect()` if those internals change. Re-verify it when upgrading `SapNwRfc`.
   - `RfcRuntimeInvoker` — Builds runtime CLR input types from SAP RFC metadata so arbitrary JSON can be mapped to scalar, structure, and TABLE parameters without compile-time DTOs. It converts dynamic RFC output back to JSON-safe dictionaries and bounds output table rows.
   - `Extractors/BaseExtractor` — Shared `RFC_READ_TABLE` plumbing (also `ReadTableWithMetadata` which returns the field schema alongside rows — used by the MCP `sap_read_table` tool). Crucially, the SAP `RFC_READ_TABLE` `OPTIONS` parameter has a 72-character-per-row limit; `SplitWhereClause` chunks WHERE clauses to fit. Field values come back pipe-delimited (`|`) in `Wa` and must be split using the `Fields` metadata.
   - One concrete extractor per object kind: `FunctionModuleExtractor`, `DataElementExtractor`, `DomainExtractor`, `TableDefinitionExtractor` (used for both transparent tables and structures via static factories `ForTables`/`ForStructures`), `TableTypeExtractor`. Each one (a) populates the structured `Metadata` field on the returned `AbapObject` so MCP tools can return JSON, (b) exposes an `internal Task<AbapObject?> ExtractByNameAsync(string name)` for single-object lookups, and where applicable an `internal Task<IReadOnlyList<AbapObjectSummary>> ListAsync(...)` for discovery. The bulk `ExtractAsync(ImportOptions)` is what the VS extension's import wizard still calls; the new methods are what the MCP server calls.
@@ -101,6 +106,7 @@ Tests will skip the SDK load and throw at fixture construction time if the SDK i
 ## Things to Watch Out For
 
 - `RFC_READ_TABLE` returns at most 512 bytes per row in `Wa` and limits `OPTIONS` rows to 72 chars — both already handled in `BaseExtractor`. If you add a new extractor, route through `BaseExtractor.ReadTable` rather than calling `RFC_READ_TABLE` directly. On the target systems an invalid dynamic WHERE short-dumps (`SAPSQL_PARSE_ERROR`) instead of raising `OPTION_NOT_VALID`, which closes the RFC session — keep `RfcReadTableGuard` in front of user-supplied WHERE clauses.
+- Every RFC round trip costs ~0.3 s through the SAProuter. Avoid per-row lookups: use `BaseExtractor.ReadTableIn` / `ReadTextsInLanguages` to batch keys into `IN (...)` lists.
 - Never swallow a lost connection in fallback chains: use `catch (Exception ex) when (IsRecoverable(ex))` (`BaseExtractor`) so communication failures and short dumps reach `AbapObjectExtractor.RunAsync`, which replaces the connection.
 - `RFC_READ_REPORT` is blocked on the target systems (message FL 046); program/include source is read with `RPY_PROGRAM_READ` (`BaseExtractor.ReadProgramSource`).
 - The MCP server stdio transport **owns stdout**. Anything you `Console.Out.Write` from any code path will corrupt the JSON-RPC stream and crash the host's parser. Always go through `ILogger`, which routes to stderr + the rolling file. The one place we deliberately use `Console.Error.Write` is the pre-DI startup failure path in `Program.cs`, before logging is wired up.

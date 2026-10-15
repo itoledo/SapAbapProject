@@ -5,6 +5,26 @@
     <RootNamespace>SapAbapProject.McpServer</RootNamespace>
     <AssemblyName>sap-mcp</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>1.1.0</Version>
+  </PropertyGroup>
+
+  <!-- NuGet: published as an MCP server package (run with `dnx SapAbapProject.McpServer`)
+       that is also a regular .NET tool (`dotnet tool install -g SapAbapProject.McpServer`).
+       The SAP NetWeaver RFC SDK is NOT included: users install it from SAP and point
+       SAP_RFC_SDK_PATH at it. Keep .mcp/server.json's version in sync with <Version>. -->
+  <PropertyGroup>
+    <PackAsTool>true</PackAsTool>
+    <PackageType>McpServer</PackageType>
+    <ToolCommandName>sap-mcp</ToolCommandName>
+    <PackageId>SapAbapProject.McpServer</PackageId>
+    <Authors>Ivan Toledo</Authors>
+    <Description>MCP server for SAP ABAP systems over RFC: repository and ABAP Dictionary discovery, ABAP source, table reads, live RFC metadata, and RFC/BAPI execution for LLM agents. Requires the SAP NetWeaver RFC SDK (not included) on Windows x64.</Description>
+    <PackageTags>SAP;ABAP;RFC;MCP;server;stdio;AI</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/itoledo/SapAbapProject</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/itoledo/SapAbapProject</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,8 +39,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="nlog.config">
+    <Content Include="nlog.config" Pack="false">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <None Include=".mcp\server.json" Pack="true" PackagePath="/.mcp/" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

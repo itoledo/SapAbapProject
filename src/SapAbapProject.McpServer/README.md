@@ -78,6 +78,11 @@ Clients that browse resources and prompts (for example Eclipse Copilot) get:
 - **Remote-enabled check.** `sap_get_rfc_definition` and `sap_execute_rfc`
   check `TFDIR-FMODE` first; calling a non-RFC function would short-dump with
   `CALL_FUNCTION_NOT_REMOTE`.
+- **Fewer round trips.** Connections are opened with the RFC SDK logon parameter
+  `USE_REPOSITORY_ROUNDTRIP_OPTIMIZATION=1`, so function and type metadata load in a
+  single round trip (a large BAPI interface went from ~18 s to ~3 s on first use).
+  List tools read packages and descriptions with batched `IN (...)` queries instead
+  of one query per row (65 function modules: ~56 s → ~2 s).
 - **Reconnection.** After a communication failure or short dump the connection
   is discarded and re-created on the next call. Read-only calls that hit a
   connection that went stale while idle are retried once; `sap_execute_rfc` is
@@ -152,6 +157,50 @@ dotnet run --project src/SapAbapProject.McpServer
 You won't see anything on stdout — that's normal: stdout is reserved for the MCP
 JSON-RPC frames. Diagnostics go to stderr and to the rolling log file under
 `%APPDATA%\SapAbapProject\logs\sap-mcp-<host>-<client>.log`.
+
+## Installing from NuGet
+
+The server ships as the NuGet package `SapAbapProject.McpServer` with package type
+`McpServer` and an embedded `.mcp/server.json`, so MCP-aware clients (VS Code,
+Visual Studio) can discover it and start it with `dnx`:
+
+```json
+{
+  "mcpServers": {
+    "sap-abap": {
+      "command": "dnx",
+      "args": ["SapAbapProject.McpServer@1.1.0", "--yes"],
+      "env": {
+        "SAP_RFC_SDK_PATH": "C:/SAP/nwrfcsdk/lib",
+        "SAP_HOST": "sap-dev.example.com",
+        "SAP_USER": "DEVELOPER",
+        "SAP_PASSWORD": "********",
+        "SAP_CLIENT": "100"
+      }
+    }
+  }
+}
+```
+
+`dnx` comes with the .NET 10 SDK, downloads the package on first use, and caches
+it. The package is also a .NET tool (`dotnet tool install -g SapAbapProject.McpServer`
+gives a `sap-mcp` command). It does **not** include the SAP NetWeaver RFC SDK, which
+SAP does not allow to be redistributed: each machine needs the SDK installed and
+`SAP_RFC_SDK_PATH` pointing at it.
+
+### Building and publishing the package
+
+```powershell
+dotnet pack src/SapAbapProject.McpServer -c Release -o artifacts
+# Public feed:
+dotnet nuget push artifacts/SapAbapProject.McpServer.1.1.0.nupkg --source https://api.nuget.org/v3/index.json --api-key <key>
+# Or a private feed (Azure Artifacts, GitHub Packages, a file share):
+dotnet nuget push artifacts/SapAbapProject.McpServer.1.1.0.nupkg --source <feed>
+```
+
+Bump `<Version>` in the csproj and both `version` fields in `.mcp/server.json`
+together. To try a package before publishing it:
+`dnx SapAbapProject.McpServer@1.1.0 --source ./artifacts --yes`.
 
 ## Wiring it into a host
 

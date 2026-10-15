@@ -19,7 +19,7 @@ The server enables an agent to:
 
 ## 1. Requirements
 
-- .NET 10 SDK, or a published server executable.
+- .NET 10 SDK (to run the NuGet package with `dnx` or `dotnet run`), or a published server executable.
 - SAP NetWeaver RFC SDK 7.50 installed locally.
 - Network connectivity to the SAP system.
 - An SAP user authorized for the required RFCs and tables.
@@ -224,7 +224,38 @@ List at most 10 packages matching Z*. Do not execute any business RFC.
 
 ## 3. Prepare the MCP Server
 
-### Recommended: publish an executable
+### Recommended: run the NuGet package with `dnx`
+
+The server is published as the NuGet package `SapAbapProject.McpServer`
+(package type `McpServer`). With the .NET 10 SDK installed, MCP clients can start
+it directly; `dnx` downloads and caches the package on first use:
+
+```json
+{
+  "mcpServers": {
+    "sap-abap": {
+      "command": "dnx",
+      "args": ["SapAbapProject.McpServer@1.1.0", "--yes"],
+      "env": {
+        "SAP_RFC_SDK_PATH": "C:/SAP/nwrfcsdk/lib",
+        "SAP_HOST": "sap-dev.example.com",
+        "SAP_USER": "DEVELOPER",
+        "SAP_PASSWORD": "********",
+        "SAP_CLIENT": "100"
+      }
+    }
+  }
+}
+```
+
+The package does **not** contain the SAP NetWeaver RFC SDK. Install it from the
+SAP Support Portal and point `SAP_RFC_SDK_PATH` at it. If the package is published
+to a private feed, add `--add-source <feed URL>` to `args`.
+
+It is also a regular .NET tool: `dotnet tool install -g SapAbapProject.McpServer`
+installs a `sap-mcp` command that can be used as `command` instead of `dnx`.
+
+### Alternative: publish an executable
 
 From the repository root:
 

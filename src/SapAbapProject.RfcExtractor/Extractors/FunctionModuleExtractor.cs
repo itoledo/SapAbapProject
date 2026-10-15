@@ -54,6 +54,8 @@ internal sealed class FunctionModuleExtractor : BaseExtractor
         CancellationToken cancellationToken = default) =>
         Task.Run<IReadOnlyList<AbapObjectSummary>>(() =>
         {
+            // A fixed number of round trips regardless of the result size:
+            // names (TFDIR), packages (TADIR), and texts (TFTIT) are each read in batches.
             var conditions = new List<string>();
             if (!string.IsNullOrEmpty(namePattern))
                 conditions.Add($"FUNCNAME LIKE '{SapRfcQuery.LikePattern(namePattern!)}'");
@@ -61,43 +63,64 @@ internal sealed class FunctionModuleExtractor : BaseExtractor
                 conditions.Add($"PNAME = 'SAPL{SapRfcQuery.Literal(functionGroupFilter!)}'");
             if (remoteOnly)
                 conditions.Add("FMODE = 'R'");
-
             var where = conditions.Count > 0 ? string.Join(" AND ", conditions) : null;
-            var rows = ReadTable("TFDIR", ["FUNCNAME", "PNAME"], where, maxRows);
 
-            var results = new List<AbapObjectSummary>();
-            foreach (var row in rows)
+            IReadOnlyList<Dictionary<string, string>> rows;
+            var packages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(packageFilter))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var name = row["FUNCNAME"].Trim();
-                var pname = row.GetValueOrDefault("PNAME", "").Trim();
-                var fugr = pname.StartsWith("SAPL", StringComparison.OrdinalIgnoreCase) ? pname.Substring(4) : null;
-
-                string? package = null;
-                if (!string.IsNullOrEmpty(packageFilter) || fugr is not null)
-                {
-                    if (fugr is not null)
-                    {
-                        var devclass = ReadTable("TADIR", ["DEVCLASS"],
-                            $"PGMID = 'R3TR' AND OBJECT = 'FUGR' AND OBJ_NAME = '{SapRfcQuery.Literal(fugr)}'");
-                        if (devclass.Count > 0)
-                            package = devclass[0]["DEVCLASS"].Trim();
-                    }
-
-                    if (!string.IsNullOrEmpty(packageFilter) &&
-                        !string.Equals(package, packageFilter, StringComparison.OrdinalIgnoreCase))
-                        continue;
-                }
-
-                string? description = null;
-                var tftit = ReadTableInLanguages("TFTIT", ["STEXT"], $"FUNCNAME = '{SapRfcQuery.Literal(name)}'", "SPRAS");
-                if (tftit.Count > 0)
-                    description = tftit[0]["STEXT"].Trim();
-
-                results.Add(new AbapObjectSummary(name, AbapObjectType.FunctionModule, package, fugr, description));
+                // Resolve the package's function groups first, so maxRows applies
+                // to modules of that package instead of to all modules.
+                var package = packageFilter!.Trim().ToUpperInvariant();
+                var groups = ReadTable("TADIR", ["OBJ_NAME"],
+                        $"PGMID = 'R3TR' AND OBJECT = 'FUGR' AND DEVCLASS = '{SapRfcQuery.Literal(package)}'")
+                    .Select(row => row["OBJ_NAME"].Trim())
+                    .Where(group => group.Length > 0)
+                    .ToList();
+                foreach (var group in groups)
+                    packages[group] = package;
+                rows = ReadTableIn("TFDIR", ["FUNCNAME", "PNAME"], "PNAME", groups.Select(group => $"SAPL{group}"), where)
+                    .OrderBy(row => row["FUNCNAME"].Trim(), StringComparer.Ordinal)
+                    .Take(maxRows)
+                    .ToList();
+            }
+            else
+            {
+                rows = ReadTable("TFDIR", ["FUNCNAME", "PNAME"], where, maxRows);
             }
 
-            return results;
+            var entries = rows
+                .Select(row =>
+                {
+                    var pname = row.GetValueOrDefault("PNAME", "").Trim();
+                    return (Name: row["FUNCNAME"].Trim(),
+                            Group: pname.StartsWith("SAPL", StringComparison.OrdinalIgnoreCase) ? pname.Substring(4) : null);
+                })
+                .Where(entry => entry.Name.Length > 0)
+                .ToList();
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrEmpty(packageFilter))
+            {
+                var groups = entries.Where(entry => entry.Group is not null).Select(entry => entry.Group!);
+                foreach (var row in ReadTableIn("TADIR", ["OBJ_NAME", "DEVCLASS"], "OBJ_NAME", groups,
+                    "PGMID = 'R3TR' AND OBJECT = 'FUGR'"))
+                {
+                    packages[row["OBJ_NAME"].Trim()] = row.GetValueOrDefault("DEVCLASS", "").Trim();
+                }
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            var descriptions = ReadTextsInLanguages("TFTIT", "FUNCNAME", "STEXT", "SPRAS", entries.Select(entry => entry.Name));
+
+            return entries
+                .Select(entry => new AbapObjectSummary(
+                    entry.Name,
+                    AbapObjectType.FunctionModule,
+                    entry.Group is not null && packages.TryGetValue(entry.Group, out var package) && package.Length > 0 ? package : null,
+                    entry.Group,
+                    descriptions.TryGetValue(entry.Name, out var description) ? description : null))
+                .ToList();
         }, cancellationToken);
 
     private IReadOnlyList<string> SearchFunctionModules(ImportOptions options)
@@ -144,12 +167,13 @@ internal sealed class FunctionModuleExtractor : BaseExtractor
         var includeSuffix = tfdir[0].GetValueOrDefault("INCLUDE", "").Trim();
         var funcGroup = pname.StartsWith("SAPL", StringComparison.OrdinalIgnoreCase) ? pname.Substring(4) : null;
 
-        // One RPY_FUNCTIONMODULE_READ call returns both source and interface.
-        // Fallbacks: RPY_FUNCTIONMODULE_READ_NEW for lines > 72 chars, then the
-        // L<AREA>U<NN> include; RFC_GET_FUNCTION_INTERFACE for the signature.
+        // One RPY_FUNCTIONMODULE_READ_NEW call returns source (any line length)
+        // and interface. Fallbacks: RPY_FUNCTIONMODULE_READ (source only, lines
+        // <= 72 chars), then the L<AREA>U<NN> include; RFC_GET_FUNCTION_INTERFACE
+        // for the signature.
         var rpy = ReadViaRpy(functionName);
         var source = rpy?.Source
-                  ?? GetSourceViaRpyNew(functionName)
+                  ?? GetSourceViaRpyClassic(functionName)
                   ?? GetSourceViaInclude(pname, includeSuffix)
                   ?? "";
         var signature = rpy?.Signature
@@ -211,34 +235,37 @@ internal sealed class FunctionModuleExtractor : BaseExtractor
     };
 
     /// <summary>
-    /// RPY_FUNCTIONMODULE_READ — available on most SAP systems (used by SE37).
-    /// A single call returns source and interface; parts that come back empty
-    /// are null so the caller can fall back per part. Application errors (for
-    /// example source lines longer than 72 characters) return null; a lost
-    /// connection propagates.
+    /// RPY_FUNCTIONMODULE_READ_NEW (used by SE37) returns the source in NEW_SOURCE
+    /// (STRING_TABLE, read via <see cref="SapRfcStringTableReader"/>) when lines are
+    /// longer than 72 characters and in SOURCE otherwise, plus the parameter tables.
+    /// Parts that come back empty are null so the caller can fall back per part.
+    /// Application errors return null; a lost connection propagates.
     /// </summary>
     private (string? Source, FuncParam[]? Signature)? ReadViaRpy(string functionName)
     {
         try
         {
-            using var func = Connection.CreateFunction("RPY_FUNCTIONMODULE_READ");
+            using var func = Connection.CreateFunction("RPY_FUNCTIONMODULE_READ_NEW");
             var output = func.Invoke<RpyFuncReadOutput>(
                 new RpyFuncReadInput { FunctionName = functionName });
 
-            var lines = output.Source ?? [];
-            var source = lines.Length > 0
-                ? string.Join(Environment.NewLine, lines.Select(l => l.Line))
-                : null;
+            var longLines = SapRfcStringTableReader.ReadStringTable(func, "NEW_SOURCE");
+            var classicLines = output.Source ?? [];
+            var source = longLines is { Count: > 0 }
+                ? string.Join(Environment.NewLine, longLines)
+                : classicLines.Length > 0
+                    ? string.Join(Environment.NewLine, classicLines.Select(l => l.Line))
+                    : null;
 
             var all = new List<FuncParam>();
             foreach (var p in output.ImportParams ?? [])
-                all.Add(new FuncParam("I", p.Parameter.Trim(), p.Reference.Trim(), p.DefaultValue.Trim(), p.Optional.Trim()));
+                all.Add(new FuncParam("I", p.Parameter.Trim(), TypeOf(p.Type, p.DbField), p.DefaultValue.Trim(), p.Optional.Trim()));
             foreach (var p in output.ExportParams ?? [])
-                all.Add(new FuncParam("E", p.Parameter.Trim(), p.Reference.Trim(), "", ""));
+                all.Add(new FuncParam("E", p.Parameter.Trim(), TypeOf(p.Type, p.DbField), "", ""));
             foreach (var p in output.ChangingParams ?? [])
-                all.Add(new FuncParam("C", p.Parameter.Trim(), p.Reference.Trim(), p.DefaultValue.Trim(), p.Optional.Trim()));
+                all.Add(new FuncParam("C", p.Parameter.Trim(), TypeOf(p.Type, p.DbField), p.DefaultValue.Trim(), p.Optional.Trim()));
             foreach (var p in output.TableParams ?? [])
-                all.Add(new FuncParam("T", p.Parameter.Trim(), p.Reference.Trim(), "", ""));
+                all.Add(new FuncParam("T", p.Parameter.Trim(), TypeOf(p.Type, p.DbStruct), "", p.Optional.Trim()));
 
             return (source, all.Count > 0 ? all.ToArray() : null);
         }
@@ -246,23 +273,24 @@ internal sealed class FunctionModuleExtractor : BaseExtractor
         {
             return null;
         }
+
+        static string TypeOf(string type, string dictionaryReference) =>
+            string.IsNullOrWhiteSpace(type) ? dictionaryReference.Trim() : type.Trim();
     }
 
     /// <summary>
-    /// RPY_FUNCTIONMODULE_READ_NEW — handles source lines longer than 72 chars.
-    /// The source is returned in the CHANGING parameter NEW_SOURCE (RSFB_SOURCE = STRING_TABLE)
-    /// which SapNwRfc cannot map natively. We read it via reflection + SAP RFC C SDK interop.
+    /// Fallback: RPY_FUNCTIONMODULE_READ, which only works for source lines of
+    /// up to 72 characters (message FL 180 otherwise).
     /// </summary>
-    private string? GetSourceViaRpyNew(string functionName)
+    private string? GetSourceViaRpyClassic(string functionName)
     {
         try
         {
-            using var func = Connection.CreateFunction("RPY_FUNCTIONMODULE_READ_NEW");
-            func.Invoke(new RpyFuncReadInput { FunctionName = functionName });
-
-            var lines = SapRfcStringTableReader.ReadStringTable(func, "NEW_SOURCE");
-            if (lines is { Count: > 0 })
-                return string.Join(Environment.NewLine, lines);
+            using var func = Connection.CreateFunction("RPY_FUNCTIONMODULE_READ");
+            var output = func.Invoke<RpySourceOnlyOutput>(new RpyFuncReadInput { FunctionName = functionName });
+            var lines = output.Source ?? [];
+            if (lines.Length > 0)
+                return string.Join(Environment.NewLine, lines.Select(l => l.Line));
         }
         catch (Exception ex) when (IsRecoverable(ex)) { }
         return null;
@@ -371,43 +399,68 @@ internal sealed class RpyFuncReadOutput
     public SourceLine[] Source { get; set; } = [];
 
     [SapName("IMPORT_PARAMETER")]
-    public RpyParam[] ImportParams { get; set; } = [];
+    public RpyImportParam[] ImportParams { get; set; } = [];
 
     [SapName("EXPORT_PARAMETER")]
-    public RpyParam[] ExportParams { get; set; } = [];
+    public RpyExportParam[] ExportParams { get; set; } = [];
 
     [SapName("CHANGING_PARAMETER")]
-    public RpyParam[] ChangingParams { get; set; } = [];
+    public RpyImportParam[] ChangingParams { get; set; } = [];
 
     [SapName("TABLES_PARAMETER")]
-    public RpyParam[] TableParams { get; set; } = [];
+    public RpyTableParam[] TableParams { get; set; } = [];
 }
 
-internal sealed class RpyFuncReadNewOutput
+internal sealed class RpySourceOnlyOutput
 {
-    [SapName("NEW_SOURCE")]
-    public StringTableRow[] NewSource { get; set; } = [];
-
     [SapName("SOURCE")]
     public SourceLine[] Source { get; set; } = [];
 }
 
-internal sealed class StringTableRow
-{
-    [SapName("TABLE_LINE")]
-    public string Value { get; set; } = string.Empty;
-}
-
-internal sealed class RpyParam
+// RSIMP / RSCHA rows. REFERENCE is the pass-by-reference flag, not the type:
+// the type is in TYP (TYPE) or DBFIELD (LIKE).
+internal sealed class RpyImportParam
 {
     [SapName("PARAMETER")]
     public string Parameter { get; set; } = string.Empty;
 
-    [SapName("REFERENCE")]
-    public string Reference { get; set; } = string.Empty;
+    [SapName("TYP")]
+    public string Type { get; set; } = string.Empty;
+
+    [SapName("DBFIELD")]
+    public string DbField { get; set; } = string.Empty;
 
     [SapName("DEFAULT")]
     public string DefaultValue { get; set; } = string.Empty;
+
+    [SapName("OPTIONAL")]
+    public string Optional { get; set; } = string.Empty;
+}
+
+// RSEXP rows
+internal sealed class RpyExportParam
+{
+    [SapName("PARAMETER")]
+    public string Parameter { get; set; } = string.Empty;
+
+    [SapName("TYP")]
+    public string Type { get; set; } = string.Empty;
+
+    [SapName("DBFIELD")]
+    public string DbField { get; set; } = string.Empty;
+}
+
+// RSTBL rows
+internal sealed class RpyTableParam
+{
+    [SapName("PARAMETER")]
+    public string Parameter { get; set; } = string.Empty;
+
+    [SapName("TYP")]
+    public string Type { get; set; } = string.Empty;
+
+    [SapName("DBSTRUCT")]
+    public string DbStruct { get; set; } = string.Empty;
 
     [SapName("OPTIONAL")]
     public string Optional { get; set; } = string.Empty;

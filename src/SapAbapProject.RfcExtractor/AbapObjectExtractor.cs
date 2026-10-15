@@ -85,7 +85,7 @@ public sealed class AbapObjectExtractor : IAbapExtractor
         var connection = new SapConnection(connParams);
         try
         {
-            connection.Connect();
+            SapConnectionOpener.Connect(connection, SapConnectionOpener.DefaultExtraParameters);
         }
         catch
         {

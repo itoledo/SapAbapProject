@@ -50,38 +50,54 @@ internal sealed class TableDefinitionExtractor : BaseExtractor
         CancellationToken cancellationToken = default) =>
         Task.Run<IReadOnlyList<AbapObjectSummary>>(() =>
         {
+            // A fixed number of round trips regardless of the result size:
+            // names (DD02L), packages (TADIR), and texts (DD02T) are each read in batches.
             var tabClass = _objectType == AbapObjectType.TransparentTable ? "TRANSP" : "INTTAB";
             var conditions = new List<string> { $"TABCLASS = '{tabClass}'", "AS4LOCAL = 'A'" };
             if (!string.IsNullOrEmpty(namePattern))
                 conditions.Add($"TABNAME LIKE '{SapRfcQuery.LikePattern(namePattern!)}'");
 
-            var rows = ReadTable("DD02L", ["TABNAME"], string.Join(" AND ", conditions), maxRows);
-
-            var results = new List<AbapObjectSummary>();
-            foreach (var row in rows)
+            List<string> names;
+            var packages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(packageFilter))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var name = row["TABNAME"].Trim();
-                if (string.IsNullOrEmpty(name)) continue;
-
-                var tadir = ReadTable("TADIR", ["DEVCLASS"],
-                    $"PGMID = 'R3TR' AND OBJECT = 'TABL' AND OBJ_NAME = '{name}'");
-                var package = tadir.Count > 0 ? tadir[0]["DEVCLASS"].Trim() : null;
-
-                if (!string.IsNullOrEmpty(packageFilter) &&
-                    !string.Equals(package, packageFilter, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                string? description = null;
-                var dd02t = ReadTableInLanguages("DD02T", ["DDTEXT"],
-                    $"TABNAME = '{name}' AND AS4LOCAL = 'A'", "DDLANGUAGE");
-                if (dd02t.Count > 0)
-                    description = dd02t[0].GetValueOrDefault("DDTEXT", "").Trim();
-
-                results.Add(new AbapObjectSummary(name, _objectType, package, null, description));
+                var packageTables = ReadTable("TADIR", ["OBJ_NAME"],
+                        $"PGMID = 'R3TR' AND OBJECT = 'TABL' AND DEVCLASS = '{SapRfcQuery.Literal(packageFilter!)}'")
+                    .Select(row => row["OBJ_NAME"].Trim())
+                    .ToList();
+                names = ReadTableIn("DD02L", ["TABNAME"], "TABNAME", packageTables, string.Join(" AND ", conditions))
+                    .Select(row => row["TABNAME"].Trim())
+                    .Where(name => name.Length > 0)
+                    .OrderBy(name => name, StringComparer.Ordinal)
+                    .Take(maxRows)
+                    .ToList();
+                foreach (var name in names)
+                    packages[name] = packageFilter!.Trim().ToUpperInvariant();
+            }
+            else
+            {
+                names = ReadTable("DD02L", ["TABNAME"], string.Join(" AND ", conditions), maxRows)
+                    .Select(row => row["TABNAME"].Trim())
+                    .Where(name => name.Length > 0)
+                    .ToList();
+                foreach (var row in ReadTableIn("TADIR", ["OBJ_NAME", "DEVCLASS"], "OBJ_NAME", names,
+                    "PGMID = 'R3TR' AND OBJECT = 'TABL'"))
+                {
+                    packages[row["OBJ_NAME"].Trim()] = row.GetValueOrDefault("DEVCLASS", "").Trim();
+                }
             }
 
-            return results;
+            cancellationToken.ThrowIfCancellationRequested();
+            var descriptions = ReadTextsInLanguages("DD02T", "TABNAME", "DDTEXT", "DDLANGUAGE", names, "AS4LOCAL = 'A'");
+
+            return names
+                .Select(name => new AbapObjectSummary(
+                    name,
+                    _objectType,
+                    packages.TryGetValue(name, out var package) && package.Length > 0 ? package : null,
+                    null,
+                    descriptions.TryGetValue(name, out var description) ? description : null))
+                .ToList();
         }, cancellationToken);
 
     public override async Task<IReadOnlyList<AbapObject>> ExtractAsync(

@@ -47,6 +47,71 @@ internal abstract class BaseExtractor : IObjectExtractor
     protected static bool IsRecoverable(Exception exception) =>
         exception is not SapException sapException || !SapErrorClassifier.IsConnectionLost(sapException);
 
+    /// <summary>
+    /// Reads rows whose <paramref name="keyField"/> is one of <paramref name="keys"/>,
+    /// using <c>IN (...)</c> lists in chunks. Replaces one RFC round trip per key
+    /// with one per chunk, which matters on high-latency (SAProuter) links.
+    /// </summary>
+    protected IReadOnlyList<Dictionary<string, string>> ReadTableIn(
+        string tableName,
+        string[] fields,
+        string keyField,
+        IEnumerable<string> keys,
+        string? extraWhere = null,
+        int chunkSize = 50)
+    {
+        var distinctKeys = keys
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var result = new List<Dictionary<string, string>>();
+        for (var start = 0; start < distinctKeys.Count; start += chunkSize)
+        {
+            var chunk = distinctKeys.Skip(start).Take(chunkSize);
+            var where = $"{keyField} IN ({string.Join(", ", chunk.Select(key => $"'{SapRfcQuery.Literal(key)}'"))})";
+            if (!string.IsNullOrEmpty(extraWhere))
+                where += $" AND {extraWhere}";
+            result.AddRange(ReadTable(tableName, fields, where));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Batch version of <see cref="ReadTableInLanguages"/>: returns the first
+    /// non-empty text per key, trying each description language in order and
+    /// only querying keys that are still missing.
+    /// </summary>
+    protected Dictionary<string, string> ReadTextsInLanguages(
+        string tableName,
+        string keyField,
+        string textField,
+        string languageField,
+        IEnumerable<string> keys,
+        string? extraWhere = null)
+    {
+        var texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var keyList = keys.ToList();
+        foreach (var language in DescriptionLanguages)
+        {
+            var missing = keyList.Where(key => !texts.ContainsKey(key)).ToList();
+            if (missing.Count == 0)
+                break;
+
+            var where = $"{languageField} = '{language}'";
+            if (!string.IsNullOrEmpty(extraWhere))
+                where += $" AND {extraWhere}";
+
+            foreach (var row in ReadTableIn(tableName, [keyField, textField], keyField, missing, where))
+            {
+                var key = row.GetValueOrDefault(keyField, "").Trim();
+                var text = row.GetValueOrDefault(textField, "").Trim();
+                if (key.Length > 0 && text.Length > 0 && !texts.ContainsKey(key))
+                    texts[key] = text;
+            }
+        }
+        return texts;
+    }
+
     public abstract AbapObjectType ObjectType { get; }
 
     public abstract Task<IReadOnlyList<AbapObject>> ExtractAsync(

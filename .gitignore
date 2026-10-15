@@ -43,3 +43,6 @@ testsettings.local.json
 
 ## SAP env-var script: contains plaintext SAP credentials (commit only the .example)
 scripts/sap-env.ps1
+
+# NuGet packages produced by dotnet pack
+artifacts/
