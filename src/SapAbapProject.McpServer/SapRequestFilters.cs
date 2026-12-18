@@ -28,9 +28,9 @@ internal static class SapRequestFilters
             var toolName = context.Params?.Name ?? "(unknown)";
             var callId = Interlocked.Increment(ref s_callCounter);
 
-            // sap_execute_rfc may change SAP data, so it stands out in the log.
+            // sap_execute_rfc and the repository write tools may change SAP, so they stand out in the log.
             logger.Log(
-                toolName == "sap_execute_rfc" ? LogLevel.Warning : LogLevel.Information,
+                toolName == "sap_execute_rfc" || SapWriteTools.ToolNames.Contains(toolName) ? LogLevel.Warning : LogLevel.Information,
                 "[#{CallId}] {Tool} args={Arguments}",
                 callId,
                 toolName,

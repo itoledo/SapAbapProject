@@ -82,9 +82,12 @@ internal sealed class TableTypeExtractor : BaseExtractor
 
         var accessDesc = accessMode switch
         {
-            "S" => "STANDARD TABLE",
-            "T" => "SORTED TABLE",
+            // DD40L-ACCESSMODE (domain TYPACCMODE): T = standard, S = sorted,
+            // H = hashed, A = index table, G = not specified.
+            "T" => "STANDARD TABLE",
+            "S" => "SORTED TABLE",
             "H" => "HASHED TABLE",
+            "A" => "INDEX TABLE",
             _ => "TABLE",
         };
 

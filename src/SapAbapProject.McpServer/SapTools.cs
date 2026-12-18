@@ -285,11 +285,14 @@ public sealed class SapTools
         "Executes a remote-enabled function module (RFC/BAPI) with the configured SAP user. Call sap_get_rfc_definition first. " +
         "This tool can modify SAP data: BAPIs that create, change, release, post, delete, or save (e.g. *_CREATE*, *_CHANGE, *_RELEASE, BAPI_TRANSACTION_COMMIT) " +
         "must only be called after the user explicitly confirmed that exact call. BAPIs usually report errors in a RETURN table instead of failing, so always check it. " +
-        "Keep maxTableRows small for large outputs.")]
+        "Keep maxTableRows small for large outputs. " +
+        "Do not use it to create, change, or delete ABAP programs, function modules, or Dictionary objects (RPY_*, RS_FUNCTION_*, DDIF_*): " +
+        "wrong parameters make SAP open a dialog, which short-dumps over RFC. Use sap_check_syntax and, when enabled, the dedicated write tools " +
+        "(sap_create_program, sap_update_source, sap_put_function_module, sap_put_domain, ...) instead.")]
     public Task<RfcExecutionResult> SapExecuteRfc(
         [Description("Remote-enabled function module name.")] string functionName,
         CancellationToken cancellationToken,
-        [Description("RFC input parameters as a JSON object. Structures are objects and TABLES parameters are arrays of objects. Use SAP internal formats: dates 'YYYYMMDD', document numbers with leading zeros.")] Dictionary<string, JsonElement>? parameters = null,
+        [Description("RFC input parameters as a JSON object. Structures are objects and table parameters are arrays of objects; a table whose single field has an empty name (elementary line type, e.g. source code lines) is an array of plain values. Use SAP internal formats: dates 'YYYYMMDD', document numbers with leading zeros.")] Dictionary<string, JsonElement>? parameters = null,
         [Description("Maximum rows returned per output table. Default 500, hard cap 5000.")] int maxTableRows = 500)
     {
         var convertedParameters = parameters?.ToDictionary(

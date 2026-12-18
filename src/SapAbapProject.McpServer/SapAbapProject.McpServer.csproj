@@ -39,6 +39,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="SapAbapProject.RfcExtractor.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="nlog.config" Pack="false">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

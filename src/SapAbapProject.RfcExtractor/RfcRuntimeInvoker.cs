@@ -37,6 +37,14 @@ internal static class RfcRuntimeInvoker
             && method.IsGenericMethodDefinition
             && method.GetParameters().Length == 1);
 
+    // Tables with an elementary line type (e.g. SIW_TAB_CODE, a table of CHAR255) expose a single
+    // field whose SAP name is empty. A CLR property cannot be unnamed, so it gets this name and is
+    // mapped back to the unnamed SAP field through [SapName("")].
+    private const string LineValuePropertyName = "LineValue";
+
+    private static readonly ConstructorInfo SapNameConstructor =
+        typeof(SapNameAttribute).GetConstructor([typeof(string)])!;
+
     private static readonly object RuntimeTypeLock = new();
     private static int _nextTypeId;
 
@@ -206,8 +214,8 @@ internal static class RfcRuntimeInvoker
 
         if (rfcType == SapRfcType.RFCTYPE_TABLE)
         {
-            var rows = AsRows(rawValue, path);
             var tableMetadata = getTypeMetadata();
+            var rows = AsRows(rawValue, tableMetadata, path);
 
             if (rows.Count == 0)
             {
@@ -297,13 +305,19 @@ internal static class RfcRuntimeInvoker
                     FieldAttributes.Private);
 
                 var propertyBuilder = typeBuilder.DefineProperty(
-                    property.Name,
+                    property.ClrName,
                     PropertyAttributes.None,
                     property.Type,
                     Type.EmptyTypes);
 
+                if (property.Name.Length == 0)
+                {
+                    propertyBuilder.SetCustomAttribute(
+                        new CustomAttributeBuilder(SapNameConstructor, [string.Empty]));
+                }
+
                 var getter = typeBuilder.DefineMethod(
-                    $"get_{property.Name}",
+                    $"get_{property.ClrName}",
                     MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.HideBySig,
                     property.Type,
                     Type.EmptyTypes);
@@ -313,7 +327,7 @@ internal static class RfcRuntimeInvoker
                 getterIl.Emit(OpCodes.Ret);
 
                 var setter = typeBuilder.DefineMethod(
-                    $"set_{property.Name}",
+                    $"set_{property.ClrName}",
                     MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.HideBySig,
                     null,
                     [property.Type]);
@@ -346,7 +360,7 @@ internal static class RfcRuntimeInvoker
 
         foreach (var property in properties)
         {
-            type.GetProperty(property.Name, BindingFlags.Instance | BindingFlags.Public)!
+            type.GetProperty(property.ClrName, BindingFlags.Instance | BindingFlags.Public)!
                 .SetValue(instance, property.Value);
         }
 
@@ -465,6 +479,15 @@ internal static class RfcRuntimeInvoker
             .GetProperties(BindingFlags.Instance | BindingFlags.Public)
             .Where(property => property.CanRead && property.GetIndexParameters().Length == 0)
             .ToList();
+        if (properties.Count == 1 && IsLineValueProperty(properties[0]))
+        {
+            return ConvertOutputValue(
+                properties[0].GetValue(value),
+                maxTableRows,
+                parameterName,
+                truncated);
+        }
+
         if (properties.Count > 0)
         {
             return properties.ToDictionary(
@@ -499,21 +522,50 @@ internal static class RfcRuntimeInvoker
         throw new ArgumentException($"RFC input '{path}' must be a JSON object.");
     }
 
-    private static IReadOnlyList<IReadOnlyDictionary<string, object?>> AsRows(object value, string path)
+    private static IReadOnlyList<IReadOnlyDictionary<string, object?>> AsRows(
+        object value,
+        ISapTypeMetadata tableMetadata,
+        string path)
     {
+        var hasLineValue = HasUnnamedLineField(tableMetadata);
         if (value is not IEnumerable enumerable || value is string)
-            throw new ArgumentException($"RFC table input '{path}' must be a JSON array of objects.");
+        {
+            throw new ArgumentException(hasLineValue
+                ? $"RFC table input '{path}' must be a JSON array of values."
+                : $"RFC table input '{path}' must be a JSON array of objects.");
+        }
 
         var rows = new List<IReadOnlyDictionary<string, object?>>();
         foreach (var item in enumerable)
         {
             if (item is null)
                 throw new ArgumentException($"RFC table input '{path}' cannot contain null rows.");
+
+            // Elementary line type: each row is the value itself, e.g. ["line 1", "line 2"].
+            if (hasLineValue && !IsDictionary(item))
+            {
+                rows.Add(new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [string.Empty] = item,
+                });
+                continue;
+            }
+
             rows.Add(AsDictionary(item, path));
         }
 
         return rows;
     }
+
+    private static bool HasUnnamedLineField(ISapTypeMetadata metadata) =>
+        metadata.Fields.Count == 1 && metadata.Fields[0].Name.Length == 0;
+
+    private static bool IsDictionary(object value) =>
+        value is IReadOnlyDictionary<string, object?> or IDictionary<string, object?>;
+
+    private static bool IsLineValueProperty(PropertyInfo property) =>
+        property.Name == LineValuePropertyName
+        && property.GetCustomAttribute<SapNameAttribute>()?.Name.Length == 0;
 
     private static IReadOnlyList<RfcFieldDefinition>? GetFields(
         SapRfcType type,
@@ -554,5 +606,8 @@ internal static class RfcRuntimeInvoker
     private static string? NullIfBlank(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value;
 
-    private sealed record RuntimeProperty(string Name, Type Type, object? Value);
+    private sealed record RuntimeProperty(string Name, Type Type, object? Value)
+    {
+        public string ClrName => Name.Length == 0 ? LineValuePropertyName : Name;
+    }
 }

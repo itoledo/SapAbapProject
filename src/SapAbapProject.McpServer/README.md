@@ -38,6 +38,38 @@ can also fetch via these tools.
 | `sap_get_table_type` | Row type + access mode + key fields. |
 | `sap_get_abap_source` | Source for a function module, program, include, or function-group main program. |
 | `sap_read_table` | Paginated `RFC_READ_TABLE` access for ad-hoc reads. |
+| `sap_check_syntax` | ABAP syntax check of a stored program, include, function module, or function group, or of candidate source before saving. Read-only. |
+
+### Repository write tools (only with `SAP_ALLOW_WRITE=1`)
+
+These tools are registered only when the server starts with `SAP_ALLOW_WRITE=1`
+(or `true`); otherwise they do not appear in `tools/list` at all. They only accept
+customer objects (`Z*`/`Y*`) in local packages (`$*`, default `$TMP`) — there is no
+transport support — and every call is logged at Warning level.
+
+| Tool | Purpose |
+|------|---------|
+| `sap_create_program` | Create a report or include (`RPY_PROGRAM_INSERT`), saved active; reports are syntax-checked afterwards. |
+| `sap_update_source` | Replace the source of a report, include, or function module body (`RPY_INCLUDE_UPDATE`). Syntax-checks first and refuses to save on errors unless `force=true`. |
+| `sap_create_function_group` | Create a function group (`RS_FUNCTION_POOL_INSERT`). |
+| `sap_put_function_module` | Create a function module, or replace it including its interface (delete + insert; the previous version is re-inserted if the insert fails). |
+| `sap_delete_object` | Delete a program, include, function module, function group, domain, data element, table, structure, or table type. |
+| `sap_put_domain` | Create or change and activate a domain, with fixed values. |
+| `sap_put_data_element` | Create or change and activate a domain-based data element. |
+| `sap_put_structure` | Create or change and activate a Dictionary structure. |
+| `sap_put_table` | Create and activate a transparent table, or append non-key fields to an existing one (no other changes; tables with data cannot be deleted). |
+| `sap_put_table_type` | Create or change and activate a standard table type over a structure. |
+
+Deleting and all Dictionary writes go through the remote-enabled helper function
+group `ZMCP_HELPERS`, which must exist in the target system (it is a local object;
+see `abap/ZMCP_HELPERS/README.md`). Without it those tools fail with a message that
+points there; creating programs, function groups, and function modules and updating
+source work without it. The rules these tools enforce come from short dumps seen on
+real systems: every changed object must already have a TADIR entry in a local
+package (otherwise SAP opens a package dialog, which short-dumps over RFC), function
+module bodies and syntax-checked source are limited to 72 characters per line, and
+after a function group changes the SAP session is reopened so new function modules
+can be called immediately.
 
 Object-detail tools return both the rendered ABAP source (`source` field) and a
 structured `metadata` object — pick whichever the agent finds easier to reason about.
@@ -104,7 +136,9 @@ directions, RFC scalar types, structure fields, and table row fields. Then call
 }
 ```
 
-Structures are JSON objects and RFC table parameters are arrays of objects. Dates
+Structures are JSON objects and RFC table parameters are arrays of objects. Tables
+with an elementary line type (a single unnamed field, such as the source-code
+tables of `SIW_RFC_*`) are arrays of plain values, e.g. `["line 1", "line 2"]`. Dates
 accept `yyyyMMdd` or `yyyy-MM-dd`, times accept `HH:mm:ss`, booleans sent to
 character fields become `X`/blank, and binary values are base64. Output table
 parameters are bounded by `maxTableRows`; truncated parameter names are returned in
@@ -147,6 +181,7 @@ from the agent.
 | `SAP_SNC_LIB` | no | — | SNC library path, such as `sapcrypto.dll`. |
 | `SAP_SNC_QOP` | no | — | SNC quality of protection agreed with SAP Basis. |
 | `SAP_MCP_LOG_DIR` | no | `%APPDATA%\SapAbapProject\logs` | Where NLog writes the rolling log file. |
+| `SAP_ALLOW_WRITE` | no | off | `1` or `true` registers the repository write tools (`sap_create_program`, `sap_update_source`, ...). Any other value, or unset, leaves them out of `tools/list`. `sap_execute_rfc` is not affected. |
 
 ## Running locally
 
@@ -266,7 +301,7 @@ NLog writes to:
 
 Every tool call is logged with a call id, its arguments (truncated to 2000
 characters), its duration, and the error text the agent received.
-`sap_execute_rfc` calls are logged at Warning level.
+`sap_execute_rfc` and repository write calls are logged at Warning level.
 
 Stdout is **never** used for logs — the MCP protocol owns it.
 

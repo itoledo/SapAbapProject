@@ -1,0 +1,615 @@
+{
+  "functionGroup": {
+    "name": "ZMCP_HELPERS",
+    "shortText": "SAP MCP server: remote helpers (local)",
+    "package": "$TMP"
+  },
+  "includes": [
+    {
+      "name": "ZMCP_HELPERS_F01",
+      "title": "SAP MCP helpers: shared subroutines",
+      "file": "ZMCP_HELPERS_F01.abap"
+    }
+  ],
+  "mainProgram": {
+    "name": "SAPLZMCP_HELPERS",
+    "file": "SAPLZMCP_HELPERS.abap"
+  },
+  "functions": [
+    {
+      "name": "Z_MCP_DELETE_PROGRAM",
+      "shortText": "MCP helper: delete a Z/Y program or include",
+      "remoteCall": "R",
+      "file": "Z_MCP_DELETE_PROGRAM.abap",
+      "import": [
+        {
+          "PARAMETER": "IV_PROGRAM",
+          "TYP": "PROGNAME"
+        }
+      ],
+      "export": [
+        {
+          "PARAMETER": "EV_SUBRC",
+          "TYP": "SYSUBRC"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "TYP": "BAPI_MSG"
+        }
+      ],
+      "changing": [],
+      "tables": [],
+      "exceptions": [],
+      "parameterDocu": [
+        {
+          "PARAMETER": "IV_PROGRAM",
+          "KIND": "P",
+          "STEXT": "Program or include name (Z*/Y* only)"
+        },
+        {
+          "PARAMETER": "EV_SUBRC",
+          "KIND": "P",
+          "STEXT": "0 = deleted"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "KIND": "P",
+          "STEXT": "Error message"
+        }
+      ]
+    },
+    {
+      "name": "Z_MCP_DELETE_FUNCTION",
+      "shortText": "MCP helper: delete a Z/Y function module",
+      "remoteCall": "R",
+      "file": "Z_MCP_DELETE_FUNCTION.abap",
+      "import": [
+        {
+          "PARAMETER": "IV_FUNCNAME",
+          "TYP": "RS38L_FNAM"
+        }
+      ],
+      "export": [
+        {
+          "PARAMETER": "EV_SUBRC",
+          "TYP": "SYSUBRC"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "TYP": "BAPI_MSG"
+        }
+      ],
+      "changing": [],
+      "tables": [],
+      "exceptions": [],
+      "parameterDocu": [
+        {
+          "PARAMETER": "IV_FUNCNAME",
+          "KIND": "P",
+          "STEXT": "Function module name (Z*/Y* only)"
+        },
+        {
+          "PARAMETER": "EV_SUBRC",
+          "KIND": "P",
+          "STEXT": "0 = deleted"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "KIND": "P",
+          "STEXT": "Error message"
+        }
+      ]
+    },
+    {
+      "name": "Z_MCP_DELETE_FUNCTION_GROUP",
+      "shortText": "MCP helper: delete a Z/Y function group",
+      "remoteCall": "R",
+      "file": "Z_MCP_DELETE_FUNCTION_GROUP.abap",
+      "import": [
+        {
+          "PARAMETER": "IV_AREA",
+          "TYP": "RS38L_AREA"
+        }
+      ],
+      "export": [
+        {
+          "PARAMETER": "EV_SUBRC",
+          "TYP": "SYSUBRC"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "TYP": "BAPI_MSG"
+        }
+      ],
+      "changing": [],
+      "tables": [],
+      "exceptions": [],
+      "parameterDocu": [
+        {
+          "PARAMETER": "IV_AREA",
+          "KIND": "P",
+          "STEXT": "Function group name (Z*/Y* only)"
+        },
+        {
+          "PARAMETER": "EV_SUBRC",
+          "KIND": "P",
+          "STEXT": "0 = deleted"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "KIND": "P",
+          "STEXT": "Error message"
+        }
+      ]
+    },
+    {
+      "name": "Z_MCP_DDIC_PUT_DOMAIN",
+      "shortText": "MCP helper: create/change and activate a domain",
+      "remoteCall": "R",
+      "file": "Z_MCP_DDIC_PUT_DOMAIN.abap",
+      "import": [
+        {
+          "PARAMETER": "IV_NAME",
+          "TYP": "DDOBJNAME",
+          "DEFAULT": "",
+          "OPTIONAL": ""
+        },
+        {
+          "PARAMETER": "IS_DD01V",
+          "TYP": "DD01V",
+          "DEFAULT": "",
+          "OPTIONAL": ""
+        },
+        {
+          "PARAMETER": "IV_DEVCLASS",
+          "TYP": "DEVCLASS",
+          "DEFAULT": "'$TMP'",
+          "OPTIONAL": "X"
+        },
+        {
+          "PARAMETER": "IV_ACTIVATE",
+          "TYP": "CHAR1",
+          "DEFAULT": "'X'",
+          "OPTIONAL": "X"
+        }
+      ],
+      "export": [
+        {
+          "PARAMETER": "EV_SUBRC",
+          "TYP": "SYSUBRC"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "TYP": "BAPI_MSG"
+        },
+        {
+          "PARAMETER": "EV_ACTIVATION_RC",
+          "TYP": "SYSUBRC"
+        }
+      ],
+      "changing": [],
+      "tables": [
+        {
+          "PARAMETER": "IT_DD07V",
+          "DBSTRUCT": "DD07V",
+          "OPTIONAL": "X"
+        }
+      ],
+      "exceptions": [],
+      "parameterDocu": [
+        {
+          "PARAMETER": "IV_NAME",
+          "KIND": "P",
+          "STEXT": "Domain name (Z*/Y* only)"
+        },
+        {
+          "PARAMETER": "IS_DD01V",
+          "KIND": "P",
+          "STEXT": "Domain header (as in DDIF_DOMA_PUT)"
+        },
+        {
+          "PARAMETER": "IV_DEVCLASS",
+          "KIND": "P",
+          "STEXT": "Local package ($*)"
+        },
+        {
+          "PARAMETER": "IV_ACTIVATE",
+          "KIND": "P",
+          "STEXT": "X = activate after saving"
+        },
+        {
+          "PARAMETER": "EV_SUBRC",
+          "KIND": "P",
+          "STEXT": "0 = ok"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "KIND": "P",
+          "STEXT": "Error message"
+        },
+        {
+          "PARAMETER": "EV_ACTIVATION_RC",
+          "KIND": "P",
+          "STEXT": "Activation return code (0/4 = ok)"
+        },
+        {
+          "PARAMETER": "IT_DD07V",
+          "KIND": "P",
+          "STEXT": "Fixed values (as in DDIF_DOMA_PUT)"
+        }
+      ]
+    },
+    {
+      "name": "Z_MCP_DDIC_PUT_DTEL",
+      "shortText": "MCP helper: create/change and activate a data element",
+      "remoteCall": "R",
+      "file": "Z_MCP_DDIC_PUT_DTEL.abap",
+      "import": [
+        {
+          "PARAMETER": "IV_NAME",
+          "TYP": "DDOBJNAME",
+          "DEFAULT": "",
+          "OPTIONAL": ""
+        },
+        {
+          "PARAMETER": "IS_DD04V",
+          "TYP": "DD04V",
+          "DEFAULT": "",
+          "OPTIONAL": ""
+        },
+        {
+          "PARAMETER": "IV_DEVCLASS",
+          "TYP": "DEVCLASS",
+          "DEFAULT": "'$TMP'",
+          "OPTIONAL": "X"
+        },
+        {
+          "PARAMETER": "IV_ACTIVATE",
+          "TYP": "CHAR1",
+          "DEFAULT": "'X'",
+          "OPTIONAL": "X"
+        }
+      ],
+      "export": [
+        {
+          "PARAMETER": "EV_SUBRC",
+          "TYP": "SYSUBRC"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "TYP": "BAPI_MSG"
+        },
+        {
+          "PARAMETER": "EV_ACTIVATION_RC",
+          "TYP": "SYSUBRC"
+        }
+      ],
+      "changing": [],
+      "tables": [],
+      "exceptions": [],
+      "parameterDocu": [
+        {
+          "PARAMETER": "IV_NAME",
+          "KIND": "P",
+          "STEXT": "Data element name (Z*/Y* only)"
+        },
+        {
+          "PARAMETER": "IS_DD04V",
+          "KIND": "P",
+          "STEXT": "Data element header (as in DDIF_DTEL_PUT)"
+        },
+        {
+          "PARAMETER": "IV_DEVCLASS",
+          "KIND": "P",
+          "STEXT": "Local package ($*)"
+        },
+        {
+          "PARAMETER": "IV_ACTIVATE",
+          "KIND": "P",
+          "STEXT": "X = activate after saving"
+        },
+        {
+          "PARAMETER": "EV_SUBRC",
+          "KIND": "P",
+          "STEXT": "0 = ok"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "KIND": "P",
+          "STEXT": "Error message"
+        },
+        {
+          "PARAMETER": "EV_ACTIVATION_RC",
+          "KIND": "P",
+          "STEXT": "Activation return code (0/4 = ok)"
+        }
+      ]
+    },
+    {
+      "name": "Z_MCP_DDIC_PUT_TABLE",
+      "shortText": "MCP helper: create/change and activate a table/structure",
+      "remoteCall": "R",
+      "file": "Z_MCP_DDIC_PUT_TABLE.abap",
+      "import": [
+        {
+          "PARAMETER": "IV_NAME",
+          "TYP": "DDOBJNAME",
+          "DEFAULT": "",
+          "OPTIONAL": ""
+        },
+        {
+          "PARAMETER": "IS_DD02V",
+          "TYP": "DD02V",
+          "DEFAULT": "",
+          "OPTIONAL": ""
+        },
+        {
+          "PARAMETER": "IS_DD09L",
+          "TYP": "DD09V",
+          "DEFAULT": "",
+          "OPTIONAL": "X"
+        },
+        {
+          "PARAMETER": "IV_DEVCLASS",
+          "TYP": "DEVCLASS",
+          "DEFAULT": "'$TMP'",
+          "OPTIONAL": "X"
+        },
+        {
+          "PARAMETER": "IV_ACTIVATE",
+          "TYP": "CHAR1",
+          "DEFAULT": "'X'",
+          "OPTIONAL": "X"
+        }
+      ],
+      "export": [
+        {
+          "PARAMETER": "EV_SUBRC",
+          "TYP": "SYSUBRC"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "TYP": "BAPI_MSG"
+        },
+        {
+          "PARAMETER": "EV_ACTIVATION_RC",
+          "TYP": "SYSUBRC"
+        }
+      ],
+      "changing": [],
+      "tables": [
+        {
+          "PARAMETER": "IT_DD03P",
+          "DBSTRUCT": "DD03P",
+          "OPTIONAL": "X"
+        },
+        {
+          "PARAMETER": "IT_DD05M",
+          "DBSTRUCT": "DD05M",
+          "OPTIONAL": "X"
+        },
+        {
+          "PARAMETER": "IT_DD08V",
+          "DBSTRUCT": "DD08V",
+          "OPTIONAL": "X"
+        }
+      ],
+      "exceptions": [],
+      "parameterDocu": [
+        {
+          "PARAMETER": "IV_NAME",
+          "KIND": "P",
+          "STEXT": "Table or structure name (Z*/Y* only)"
+        },
+        {
+          "PARAMETER": "IS_DD02V",
+          "KIND": "P",
+          "STEXT": "Header (as in DDIF_TABL_PUT)"
+        },
+        {
+          "PARAMETER": "IS_DD09L",
+          "KIND": "P",
+          "STEXT": "Technical settings (transparent tables)"
+        },
+        {
+          "PARAMETER": "IV_DEVCLASS",
+          "KIND": "P",
+          "STEXT": "Local package ($*)"
+        },
+        {
+          "PARAMETER": "IV_ACTIVATE",
+          "KIND": "P",
+          "STEXT": "X = activate after saving"
+        },
+        {
+          "PARAMETER": "EV_SUBRC",
+          "KIND": "P",
+          "STEXT": "0 = ok"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "KIND": "P",
+          "STEXT": "Error message"
+        },
+        {
+          "PARAMETER": "EV_ACTIVATION_RC",
+          "KIND": "P",
+          "STEXT": "Activation return code (0/4 = ok)"
+        },
+        {
+          "PARAMETER": "IT_DD03P",
+          "KIND": "P",
+          "STEXT": "Fields"
+        },
+        {
+          "PARAMETER": "IT_DD05M",
+          "KIND": "P",
+          "STEXT": "Foreign key fields"
+        },
+        {
+          "PARAMETER": "IT_DD08V",
+          "KIND": "P",
+          "STEXT": "Foreign keys"
+        }
+      ]
+    },
+    {
+      "name": "Z_MCP_DDIC_PUT_TTYP",
+      "shortText": "MCP helper: create/change and activate a table type",
+      "remoteCall": "R",
+      "file": "Z_MCP_DDIC_PUT_TTYP.abap",
+      "import": [
+        {
+          "PARAMETER": "IV_NAME",
+          "TYP": "DDOBJNAME",
+          "DEFAULT": "",
+          "OPTIONAL": ""
+        },
+        {
+          "PARAMETER": "IS_DD40V",
+          "TYP": "DD40V",
+          "DEFAULT": "",
+          "OPTIONAL": ""
+        },
+        {
+          "PARAMETER": "IV_DEVCLASS",
+          "TYP": "DEVCLASS",
+          "DEFAULT": "'$TMP'",
+          "OPTIONAL": "X"
+        },
+        {
+          "PARAMETER": "IV_ACTIVATE",
+          "TYP": "CHAR1",
+          "DEFAULT": "'X'",
+          "OPTIONAL": "X"
+        }
+      ],
+      "export": [
+        {
+          "PARAMETER": "EV_SUBRC",
+          "TYP": "SYSUBRC"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "TYP": "BAPI_MSG"
+        },
+        {
+          "PARAMETER": "EV_ACTIVATION_RC",
+          "TYP": "SYSUBRC"
+        }
+      ],
+      "changing": [],
+      "tables": [
+        {
+          "PARAMETER": "IT_DD42V",
+          "DBSTRUCT": "DD42V",
+          "OPTIONAL": "X"
+        },
+        {
+          "PARAMETER": "IT_DD43V",
+          "DBSTRUCT": "DD43V",
+          "OPTIONAL": "X"
+        }
+      ],
+      "exceptions": [],
+      "parameterDocu": [
+        {
+          "PARAMETER": "IV_NAME",
+          "KIND": "P",
+          "STEXT": "Table type name (Z*/Y* only)"
+        },
+        {
+          "PARAMETER": "IS_DD40V",
+          "KIND": "P",
+          "STEXT": "Header (as in DDIF_TTYP_PUT)"
+        },
+        {
+          "PARAMETER": "IV_DEVCLASS",
+          "KIND": "P",
+          "STEXT": "Local package ($*)"
+        },
+        {
+          "PARAMETER": "IV_ACTIVATE",
+          "KIND": "P",
+          "STEXT": "X = activate after saving"
+        },
+        {
+          "PARAMETER": "EV_SUBRC",
+          "KIND": "P",
+          "STEXT": "0 = ok"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "KIND": "P",
+          "STEXT": "Error message"
+        },
+        {
+          "PARAMETER": "EV_ACTIVATION_RC",
+          "KIND": "P",
+          "STEXT": "Activation return code (0/4 = ok)"
+        },
+        {
+          "PARAMETER": "IT_DD42V",
+          "KIND": "P",
+          "STEXT": "Key fields"
+        },
+        {
+          "PARAMETER": "IT_DD43V",
+          "KIND": "P",
+          "STEXT": "Secondary keys"
+        }
+      ]
+    },
+    {
+      "name": "Z_MCP_DDIC_DELETE",
+      "shortText": "MCP helper: delete a Z/Y dictionary object",
+      "remoteCall": "R",
+      "file": "Z_MCP_DDIC_DELETE.abap",
+      "import": [
+        {
+          "PARAMETER": "IV_OBJECT",
+          "TYP": "TROBJTYPE"
+        },
+        {
+          "PARAMETER": "IV_NAME",
+          "TYP": "DDOBJNAME"
+        }
+      ],
+      "export": [
+        {
+          "PARAMETER": "EV_SUBRC",
+          "TYP": "SYSUBRC"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "TYP": "BAPI_MSG"
+        }
+      ],
+      "changing": [],
+      "tables": [],
+      "exceptions": [],
+      "parameterDocu": [
+        {
+          "PARAMETER": "IV_OBJECT",
+          "KIND": "P",
+          "STEXT": "DOMA, DTEL, TABL or TTYP"
+        },
+        {
+          "PARAMETER": "IV_NAME",
+          "KIND": "P",
+          "STEXT": "Object name (Z*/Y* only)"
+        },
+        {
+          "PARAMETER": "EV_SUBRC",
+          "KIND": "P",
+          "STEXT": "0 = deleted"
+        },
+        {
+          "PARAMETER": "EV_MESSAGE",
+          "KIND": "P",
+          "STEXT": "Error message"
+        }
+      ]
+    }
+  ]
+}

@@ -31,6 +31,16 @@ internal static class SapUsageGuide
         - Data-changing calls (`*_CREATE*`, `*_CHANGE`, `*_RELEASE`, `*_POST*`, `*_DELETE`, `*_SAVE*`, `BAPI_TRANSACTION_COMMIT`) need the user's explicit confirmation of that exact call. Prefer a QA system.
         - Keep `maxTableRows` small; very large outputs can overflow the client's context.
 
+        ## Changing ABAP objects
+        - `sap_check_syntax` is always available and saves nothing. The write tools (`sap_create_program`, `sap_update_source`, `sap_create_function_group`, `sap_put_function_module`, `sap_delete_object`, `sap_put_domain`, `sap_put_data_element`, `sap_put_structure`, `sap_put_table`, `sap_put_table_type`) exist only when the server runs with `SAP_ALLOW_WRITE=1`.
+        - They only touch customer objects (`Z*`/`Y*`) in local packages (`$TMP` by default). There is no transport support; changes to other objects must be done in SAP GUI.
+        - Never build repository changes by hand with `sap_execute_rfc` (`RPY_*`, `RS_FUNCTION_*`, `DDIF_*`): a missing parameter makes SAP open a dialog, which short-dumps over RFC.
+        - Read the current source first (`sap_get_abap_source`), send the complete new source, and check it with `sap_check_syntax` before saving. `sap_update_source` checks again and refuses to save on errors unless `force=true`.
+        - To change a function module's parameters, call `sap_put_function_module` with the full new interface; `sap_update_source` with kind `function_module` changes only the body.
+        - Function module bodies and source used by the syntax check are limited to 72 characters per line; break long statements.
+        - `sap_put_table` creates transparent tables; on an existing table it can only append non-key fields (send the current fields unchanged first). Other table changes need SAP GUI (SE11/SE14). Tables that contain data cannot be deleted.
+        - Ask the user before deleting objects you did not create.
+
         ## Errors
         - Tool errors include the RFC result code, the ABAP exception key (for example `FIELD_NOT_VALID`, `DATA_BUFFER_EXCEEDED`), and a hint. Fix the request instead of retrying it unchanged.
         - "Connection lost" or "short dump" errors close the SAP session; the server reconnects on the next call. They say nothing about the business logic of the request, so do not draw conclusions about data or rules from them.

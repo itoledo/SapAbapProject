@@ -36,8 +36,13 @@ var connectionSettings = SapMcpConfiguration.BuildConnectionSettings();
 // whose lines would otherwise interleave or get lost in a shared file. See nlog.config.
 NLog.GlobalDiagnosticsContext.Set("SapTarget", SapMcpConfiguration.GetLogFileSuffix(connectionSettings));
 
+// One extractor (one SAP connection, one lock) serves both reads and repository writes.
 builder.Services.AddSingleton(connectionSettings);
-builder.Services.AddSingleton<IAbapExtractor>(sp => new AbapObjectExtractor(connectionSettings));
+builder.Services.AddSingleton(sp => new AbapObjectExtractor(connectionSettings));
+builder.Services.AddSingleton<IAbapExtractor>(sp => sp.GetRequiredService<AbapObjectExtractor>());
+builder.Services.AddSingleton<IAbapRepositoryWriter>(sp => sp.GetRequiredService<AbapObjectExtractor>());
+
+var allowWrite = SapMcpConfiguration.IsWriteAllowed();
 
 var toolJsonOptions = new JsonSerializerOptions(McpJsonUtilities.DefaultOptions)
 {
@@ -47,7 +52,7 @@ var toolJsonOptions = new JsonSerializerOptions(McpJsonUtilities.DefaultOptions)
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()
-    .WithToolsFromAssembly(serializerOptions: toolJsonOptions)
+    .WithSapTools(allowWrite, toolJsonOptions)
     .WithResourcesFromAssembly()
     .WithPromptsFromAssembly()
     .WithRequestFilters(filters => filters
@@ -58,6 +63,11 @@ var app = builder.Build();
 
 var logger = app.Services.GetRequiredService<ILogger<Program>>();
 logger.LogInformation("SAP MCP Server starting. Target: {Target}", connectionSettings.ToDisplayString());
+logger.LogInformation(
+    allowWrite
+        ? "Repository write tools are ENABLED ({EnvVar} is set)."
+        : "Repository write tools are disabled; set {EnvVar}=1 to enable them.",
+    SapMcpConfiguration.EnvAllowWrite);
 
 await app.RunAsync();
 return 0;

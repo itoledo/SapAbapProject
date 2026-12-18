@@ -6,7 +6,7 @@ using SapNwRfc.Exceptions;
 
 namespace SapAbapProject.RfcExtractor;
 
-public sealed class AbapObjectExtractor : IAbapExtractor
+public sealed partial class AbapObjectExtractor : IAbapExtractor
 {
     private readonly SapConnectionSettings _settings;
     private readonly IReadOnlyList<string> _descriptionLanguages;

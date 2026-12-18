@@ -189,6 +189,84 @@ public sealed class RfcRuntimeInvokerTests
                 maxTableRows: 10);
     }
 
+    [Fact]
+    public void Invoke_MapsTablesWithUnnamedLineField()
+    {
+        // SIW_TAB_CODE and similar tables have an elementary line type: one field with an empty name.
+        var codeType = new TestTypeMetadata("SIW_TAB_CODE",
+        [
+            new TestFieldMetadata(string.Empty, SapRfcType.RFCTYPE_CHAR),
+        ]);
+        var signatureType = new TestTypeMetadata("ZSIGNATURE",
+        [
+            new TestFieldMetadata("TAB_CODE", SapRfcType.RFCTYPE_TABLE, codeType),
+        ]);
+        var metadata = new TestFunctionMetadata("Z_LINE_TABLE_RFC",
+        [
+            new TestParameterMetadata("I_TAB_CODE", SapRfcType.RFCTYPE_TABLE, SapRfcDirection.RFC_IMPORT, codeType),
+            new TestParameterMetadata("I_TAB_KEYED", SapRfcType.RFCTYPE_TABLE, SapRfcDirection.RFC_IMPORT, codeType),
+            new TestParameterMetadata("I_STR_SIGNATURE", SapRfcType.RFCTYPE_STRUCTURE, SapRfcDirection.RFC_IMPORT, signatureType),
+            new TestParameterMetadata("E_TAB_CODE", SapRfcType.RFCTYPE_TABLE, SapRfcDirection.RFC_EXPORT, codeType),
+        ]);
+
+        var function = new TestFunction(metadata, (_, output) =>
+        {
+            var property = output.GetType().GetProperty("E_TAB_CODE")!;
+            var rowType = property.PropertyType.GetElementType()!;
+            var lineProperty = Assert.Single(rowType.GetProperties());
+            Assert.Equal(string.Empty, lineProperty.GetCustomAttributes(typeof(SapNameAttribute), false)
+                .Cast<SapNameAttribute>().Single().Name);
+
+            var table = Array.CreateInstance(rowType, 2);
+            for (var index = 0; index < 2; index++)
+            {
+                var row = Activator.CreateInstance(rowType)!;
+                lineProperty.SetValue(row, $"out {index}");
+                table.SetValue(row, index);
+            }
+
+            property.SetValue(output, table);
+        });
+
+        var result = RfcRuntimeInvoker.Invoke(
+            function,
+            metadata.GetName(),
+            new Dictionary<string, object?>
+            {
+                ["I_TAB_CODE"] = new List<object?> { "line 1", "line 2" },
+                ["I_TAB_KEYED"] = new List<object?>
+                {
+                    new Dictionary<string, object?> { [""] = "keyed" },
+                },
+                ["I_STR_SIGNATURE"] = new Dictionary<string, object?>
+                {
+                    ["TAB_CODE"] = new List<object?> { "nested" },
+                },
+            },
+            maxTableRows: 10);
+
+        Assert.Equal(["line 1", "line 2"], ReadLines(GetProperty<Array>(function.Input!, "I_TAB_CODE")));
+        Assert.Equal(["keyed"], ReadLines(GetProperty<Array>(function.Input!, "I_TAB_KEYED")));
+        var signature = GetProperty<object>(function.Input!, "I_STR_SIGNATURE");
+        Assert.Equal(["nested"], ReadLines(GetProperty<Array>(signature, "TAB_CODE")));
+
+        var lines = Assert.IsAssignableFrom<IReadOnlyList<object?>>(result.Output["E_TAB_CODE"]);
+        Assert.Equal(["out 0", "out 1"], lines);
+
+        static string[] ReadLines(Array table) =>
+            table.Cast<object>()
+                .Select(row =>
+                {
+                    var lineProperty = Assert.Single(row.GetType().GetProperties());
+                    Assert.Equal(
+                        string.Empty,
+                        lineProperty.GetCustomAttributes(typeof(SapNameAttribute), false)
+                            .Cast<SapNameAttribute>().Single().Name);
+                    return (string)lineProperty.GetValue(row)!;
+                })
+                .ToArray();
+    }
+
     private static T GetProperty<T>(object instance, string name) =>
         (T)instance.GetType().GetProperty(name)!.GetValue(instance)!;
 

@@ -24,8 +24,22 @@ internal static class SapMcpConfiguration
     public const string EnvSncLibrary = "SAP_SNC_LIB";
     public const string EnvSncQop = "SAP_SNC_QOP";
     public const string EnvDescriptionLanguages = "SAP_DESCRIPTION_LANGUAGES";
+    public const string EnvAllowWrite = "SAP_ALLOW_WRITE";
 
     public static string? GetSdkPath() => Environment.GetEnvironmentVariable(EnvSdkPath);
+
+    /// <summary>
+    /// True when <c>SAP_ALLOW_WRITE</c> enables the repository write tools. Without it
+    /// those tools are not registered at all, so clients never see them.
+    /// </summary>
+    public static bool IsWriteAllowed() => ParseAllowWrite(Environment.GetEnvironmentVariable(EnvAllowWrite));
+
+    /// <summary>Only <c>1</c> and <c>true</c> (any case) enable writes; anything else keeps them off.</summary>
+    public static bool ParseAllowWrite(string? value)
+    {
+        var trimmed = value?.Trim();
+        return trimmed == "1" || string.Equals(trimmed, "true", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// File-name-safe identifier of the SAP target, e.g. <c>192.169.12.19-100</c>,
